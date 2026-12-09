@@ -1,8 +1,13 @@
 /**
  * The redactor: string redaction and an iterative deep walk over JSON values.
  */
-import { redactionMarker, type JsonObject, type JsonValue } from '@stillwatch/schema';
-import { SECRET_FIELD_ID, STRING_DETECTORS } from './detectors';
+import {
+  isIdentifierKey,
+  redactionMarker,
+  type JsonObject,
+  type JsonValue,
+} from '@stillwatch/schema';
+import { NAMED_DETECTORS, SECRET_FIELD_ID, STRING_DETECTORS } from './detectors';
 import { isSingleMarker, RedactionLog, redactText } from './engine';
 import { createFingerprinter, type Fingerprinter } from './fingerprint';
 import type { RedactResult, Redactor, RedactorOptions } from './index';
@@ -30,7 +35,8 @@ function redactField(
   log: RedactionLog,
 ): string {
   if (key === null || !isSecretName(key)) {
-    return redactText(value, pointer, STRING_DETECTORS, fingerprint, log);
+    const detectors = key !== null && isIdentifierKey(key) ? NAMED_DETECTORS : STRING_DETECTORS;
+    return redactText(value, pointer, detectors, fingerprint, log);
   }
   const scratch = new RedactionLog();
   const scanned = redactText(value, pointer, STRING_DETECTORS, fingerprint, scratch);

@@ -22,6 +22,22 @@ export function redactionMarker(detector: string, fingerprint: string): string {
   return `[REDACTED:${detector}:${fingerprint.slice(0, 8)}]`;
 }
 
+const IDENTIFIER_KEY = /^(?:id|uuid|[A-Za-z0-9_]*_id|[A-Za-z0-9]*[a-z0-9]Id)$/;
+
+/**
+ * True for a JSON key that names an identifier (`id`, `tool_use_id`,
+ * `sessionId`). Identifiers are long random strings the agent or its tools
+ * assign, so their randomness says nothing about secrecy.
+ */
+export function isIdentifierKey(key: string): boolean {
+  return IDENTIFIER_KEY.test(key);
+}
+
+/** True when a JSON pointer ends in an identifier key, see `isIdentifierKey`. */
+export function isIdentifierPointer(pointer: string): boolean {
+  return isIdentifierKey(pointer.slice(pointer.lastIndexOf('/') + 1));
+}
+
 export type RedactionMarker = { detector: string; fingerprint: string; index: number };
 
 /** Finds redaction markers in text. Linear time. */

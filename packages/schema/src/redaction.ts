@@ -22,15 +22,31 @@ export function redactionMarker(detector: string, fingerprint: string): string {
   return `[REDACTED:${detector}:${fingerprint.slice(0, 8)}]`;
 }
 
-const IDENTIFIER_KEY = /^(?:id|uuid|[A-Za-z0-9_]*_id|[A-Za-z0-9]*[a-z0-9]Id)$/;
+/**
+ * Keys of the ids an agent's own protocol assigns to tool calls, requests, and
+ * messages. The list is closed on purpose: a general `*_id` rule would also
+ * cover `session_id`, which in other systems holds a bearer token.
+ */
+const IDENTIFIER_KEYS: ReadonlySet<string> = new Set([
+  'tool_use_id',
+  'toolUseId',
+  'parent_tool_use_id',
+  'parentToolUseId',
+  'call_id',
+  'callId',
+  'request_id',
+  'requestId',
+  'message_id',
+  'messageId',
+]);
 
 /**
- * True for a JSON key that names an identifier (`id`, `tool_use_id`,
- * `sessionId`). Identifiers are long random strings the agent or its tools
- * assign, so their randomness says nothing about secrecy.
+ * True for a JSON key that names a protocol identifier such as `tool_use_id`.
+ * These are long random strings the agent or its tools assign, so their
+ * randomness says nothing about secrecy.
  */
 export function isIdentifierKey(key: string): boolean {
-  return IDENTIFIER_KEY.test(key);
+  return IDENTIFIER_KEYS.has(key);
 }
 
 /** True when a JSON pointer ends in an identifier key, see `isIdentifierKey`. */

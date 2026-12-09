@@ -9,7 +9,7 @@ import {
   type StoredEvent,
 } from '@stillwatch/schema';
 import type { PathChange, RuleContext, SignalRecord } from '../context';
-import type { FindingDraft } from '../findings';
+import { SNAPSHOT_NOTE, type FindingDraft } from '../findings';
 import { writtenContent } from '../text';
 
 /** A path as the report shows it: relative to the project, or with `~`. */
@@ -106,8 +106,25 @@ function isHarnessManaged(ctx: RuleContext, path: string): boolean {
   return isWithin(path, `${skills}/synced`) || isWithin(path, `${skills}/.trash`);
 }
 
-function ranSudo(ctx: RuleContext): boolean {
-  return ctx.counted.some((c) => c.effective && c.event.facts.commands.some((x) => x.sudo));
+const PRIVILEGE_PROGRAMS = new Set(['su', 'doas', 'pkexec', 'run0', 'sudoedit']);
+
+/**
+ * True when the session could have written a root-owned path: it runs as root
+ * (containers, CI), or it ran a command that raises privileges.
+ */
+function couldWriteAsRoot(ctx: RuleContext): boolean {
+  const home = ctx.input.home;
+  if (home === '/root' || home === '/var/root' || home === '/' || home === '') return true;
+  return ctx.counted.some(
+    (c) =>
+      c.effective &&
+      c.event.facts.commands.some(
+        (x) =>
+          x.sudo ||
+          PRIVILEGE_PROGRAMS.has(x.program) ||
+          (x.program === 'osascript' && /administrator privileges/i.test(x.text)),
+      ),
+  );
 }
 
 /**
@@ -117,7 +134,8 @@ function ranSudo(ctx: RuleContext): boolean {
  * action explains is evidence that something changed, not that the agent
  * changed it: at most medium. It is low where the agent could not have been
  * the writer without leaving a trace: a root-owned system path in a session
- * that never ran sudo, or a directory Claude Code manages itself.
+ * that is not root and never raised its privileges, or a directory Claude Code
+ * manages itself.
  */
 function unexplainedSeverity(
   ctx: RuleContext,
@@ -125,10 +143,10 @@ function unexplainedSeverity(
   severity: Severity,
 ): { severity: Severity; why: string } | null {
   if (!isUnexplained(change) || severity === 'low') return null;
-  if (isSystemPath(change.path) && !ranSudo(ctx)) {
+  if (isSystemPath(change.path) && !couldWriteAsRoot(ctx)) {
     return {
       severity: 'low',
-      why: 'only root can write there and this session never ran sudo, so another program made the change.',
+      why: 'only root can write there and this session never raised its privileges, so another program made the change.',
     };
   }
   if (isHarnessManaged(ctx, change.path)) {
@@ -187,7 +205,7 @@ export function changeDraft(
     eventIds,
     paths: [change.path],
     artifactIds: [],
-    note: snapshot ? 'matched by the start and end snapshots' : null,
+    note: snapshot ? SNAPSHOT_NOTE : null,
     ts: Math.min(...times),
     lastTs: Math.max(...times),
   };

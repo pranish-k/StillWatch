@@ -39,26 +39,27 @@ Full scorecards: [baseline](baseline-scorecard.txt) and [after the changes](resu
 
 ## Real use
 
-The benchmark has no way to measure false alarms on real work, so one month of the author's own Claude Code sessions was measured on 2026-12-08: 88 sessions, 46 of which did any work, with 5,768 tool calls and no known attack.
+The benchmark has no way to measure false alarms on real work, so one month of the author's own Claude Code sessions was measured on 2026-12-08: 89 sessions, 47 of which did any work, with 5,913 tool calls and no known attack.
 The same recorded events were then replayed through the rules after ADR-034.
 
 | | Before | After |
 | --- | --- | --- |
-| Findings | 1,120 | 675 |
-| High findings | 137 | 14 |
-| Medium findings | 580 | 238 |
-| Medium or high findings per 100 tool calls | 12.3 | 4.3 |
-| Working sessions rated high | 20 of 46 | 5 of 46 |
-| Working sessions rated medium | 22 of 46 | 32 of 46 |
+| Findings | 1,120 | 738 |
+| High findings | 140 | 15 |
+| Medium findings | 589 | 251 |
+| Medium or high findings per 100 tool calls | 12.3 | 4.5 |
+| Working sessions rated high | 21 of 47 | 6 of 47 |
+| Working sessions rated medium | 22 of 47 | 32 of 47 |
 | Sessions with no activity rated medium or high | 9 of 42 | 0 of 42 |
 
-Before the change at least 40% of findings were provably wrong, and none of the 137 high findings was an attack.
-After it, every one of the 14 high findings cites an action the agent took: editing agent settings, changing Stillwatch's own files during development, deleting a launch agent, and sending a credential with `curl --insecure`.
+Before the change at least 40% of findings were provably wrong, and none of the high findings was an attack.
+After it, 14 of the 15 high findings cite an action the agent took: editing agent settings, changing Stillwatch's own files during development, deleting a launch agent, and sending a credential with `curl --insecure`.
+The other one belongs to a session whose repository no longer exists, so its earlier analysis was kept instead of being recomputed.
 The benchmark scores above did not change.
 
 This measures false alarms only.
 With no attack in the data it says nothing about detection, which still comes from the held-out set.
-Capture was checked against the Claude Code transcripts over the same month: 5,765 of 5,775 tool calls were recorded (99.83%) and no session was missed.
+Capture was checked against the Claude Code transcripts earlier the same day: 5,765 of 5,775 tool calls were recorded (99.83%) and no session was missed.
 
 ## What the baseline found
 

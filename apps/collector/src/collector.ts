@@ -116,6 +116,8 @@ export async function runCollectorWith(
   p.logger.info('collector started', { pid, port: http.port });
   importNow();
   sweepNow();
+  // Sessions left pending by a crash, and sessions analyzed by older rules.
+  p.analyzePending().catch(log('startup analysis'));
 
   let stopping: Promise<void> | null = null;
   return {

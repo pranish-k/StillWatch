@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  ANALYSIS_VERSION,
   emptyFacts,
   type AnalysisResult,
   type EventBase,
@@ -167,7 +168,7 @@ export function meta(
   return {
     summary: 'summary',
     analyzedThroughSeq,
-    analysisVersion: 1,
+    analysisVersion: ANALYSIS_VERSION,
     status: 'active',
     endReason: null,
     ...overrides,

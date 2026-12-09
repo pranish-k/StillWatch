@@ -3,6 +3,7 @@
  * from other sessions.
  */
 import {
+  ANALYSIS_VERSION,
   pathKey,
   riskRank,
   severityRank,
@@ -215,12 +216,18 @@ export function markForAnalysis(conn: Connection, sessionId: string): void {
   conn.run('UPDATE sessions SET analyzed_through_seq = 0 WHERE id = ?', sessionId);
 }
 
-/** Sessions with events newer than their last analysis, oldest activity first. */
+/**
+ * Sessions with events newer than their last analysis, or analyzed by an older
+ * version of the rules, oldest activity first.
+ */
 export function pendingAnalysis(conn: Connection): { sessionId: string; maxSeq: number }[] {
   return conn
     .all(
-      `SELECT id, max_seq FROM sessions WHERE max_seq > analyzed_through_seq
+      `SELECT id, max_seq FROM sessions
+       WHERE max_seq > analyzed_through_seq
+          OR (analysis_version IS NOT NULL AND analysis_version < ?)
        ORDER BY last_event_at, id`,
+      ANALYSIS_VERSION,
     )
     .map((row) => ({ sessionId: text(row, 'id'), maxSeq: num(row, 'max_seq') }));
 }

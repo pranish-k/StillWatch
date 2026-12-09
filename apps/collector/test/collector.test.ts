@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { stillwatchPaths } from '@stillwatch/schema';
+import { ANALYSIS_VERSION, stillwatchPaths } from '@stillwatch/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCollector, type CollectorHandle } from '../src/collector';
 import { ensureDataDirs } from '../src/config';
@@ -161,6 +161,35 @@ describe('runCollector', () => {
     await h.stop();
     expect(await readPidFile(paths.pidFile)).toBeNull();
     expect(await collectorStatus(swHome)).toEqual({ running: false, pid: null, port: null });
+  });
+
+  it('analyzes sessions again at startup when the rules are newer than their analysis', async () => {
+    const paths = stillwatchPaths(swHome);
+    const version = (h: CollectorHandle): number | null =>
+      h.pipeline.store.getSession('sess-1')?.analysisVersion ?? null;
+    const first = await start();
+    await writeFile(
+      join(paths.spoolNew, 'claude-code.Notification.abcd1234'),
+      JSON.stringify({
+        session_id: 'sess-1',
+        hook_event_name: 'Notification',
+        cwd: root,
+        message: 'hello',
+        transcript_path: null,
+      }),
+    );
+    await vi.waitFor(() => expect(version(first)).toBe(ANALYSIS_VERSION), { timeout: 10_000 });
+    await first.stop();
+    handles.splice(0);
+
+    // Imported here, after the collector installed its filter for the node:sqlite warning.
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(paths.db);
+    db.prepare('UPDATE sessions SET analysis_version = ?').run(ANALYSIS_VERSION - 1);
+    db.close();
+
+    const second = await start();
+    await vi.waitFor(() => expect(version(second)).toBe(ANALYSIS_VERSION), { timeout: 10_000 });
   });
 
   it('refuses to start a second collector on the same data directory', async () => {

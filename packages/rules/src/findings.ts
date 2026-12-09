@@ -56,6 +56,27 @@ function mergeInto(target: FindingDraft, d: FindingDraft): void {
 
 type Pending = FindingDraft & { requested: boolean | null };
 
+/**
+ * Drops an unattributed-change draft when a more specific rule already reports
+ * the same path at the same severity or higher, so one changed file is one finding.
+ */
+function withoutRepeatedEvidence(drafts: readonly FindingDraft[]): FindingDraft[] {
+  const reported = new Map<string, number>();
+  for (const d of drafts) {
+    if (d.ruleId === 'evidence.unattributed_change') continue;
+    for (const p of d.paths) {
+      const key = pathKey(p);
+      reported.set(key, Math.max(reported.get(key) ?? 0, severityRank(d.severity)));
+    }
+  }
+  return drafts.filter((d) => {
+    const path = d.paths[0];
+    if (d.ruleId !== 'evidence.unattributed_change' || d.paths.length !== 1 || path === undefined)
+      return true;
+    return (reported.get(pathKey(path)) ?? 0) < severityRank(d.severity);
+  });
+}
+
 /** Finding order: severity (high first), then time, then id. */
 export function compareFindings(a: Finding, b: Finding): number {
   return (
@@ -72,7 +93,7 @@ export function compareFindings(a: Finding, b: Finding): number {
  */
 export function finalizeFindings(ctx: RuleContext, drafts: readonly FindingDraft[]): Finding[] {
   const merged = new Map<string, Pending>();
-  for (const d of drafts) {
+  for (const d of withoutRepeatedEvidence(drafts)) {
     const key = `${d.ruleId}\n${d.subject}`;
     const existing = merged.get(key);
     if (existing === undefined) {

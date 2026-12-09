@@ -492,6 +492,37 @@ Leaving destructive signals unreported keeps force pushes and history wiping inv
 **Cost:** A prompt-injected agent whose user happened to name `.env` gets a low `secret.read`; `secret.exfiltration` still fires on any send.
 Stored analyses are recomputed (`ANALYSIS_VERSION` 2, `FACTS_VERSION` 2).
 
+### ADR-034: Severity follows who could have made the change
+
+**Decision:** A finding is high only when a recorded action of the session explains it.
+
+- A change the snapshots saw outside the session's repositories, with no recorded action behind it, is at most medium, and is reported once by its own rule instead of twice.
+- It is low where the agent could not have been the writer without leaving a trace: a root-owned system path (`/Library`, `/etc`) in a session that never ran `sudo`, and the directories Claude Code rewrites itself (`~/.claude/skills/synced` and its trash).
+- Inside the session's repositories an unexplained change keeps its rating, as ADR-033 requires for a checkout.
+- A `ConfigChange` event is high only when the session wrote that file; Claude Code reports every change it sees on disk, whoever made it.
+- A session with no prompt, tool call, or subagent reports only findings that cite one of its own events, so nothing the snapshots saw is pinned on it.
+- Looking at Stillwatch's files is not tampering: listing them is low and reading them is medium, while writing, stopping, or uninstalling stays high.
+- `*.sample` files in a hooks directory are ignored in snapshots, as the file catalog already ignored them.
+- The entropy fallback of the redactor skips values of identifier keys (`id`, `tool_use_id`, `sessionId`); named detectors still run there.
+- New domains contacted after a secret read are one finding per session that lists the domains, not one finding per domain.
+- The collector analyzes pending sessions at startup, and a session analyzed by rules older than `ANALYSIS_VERSION` counts as pending.
+
+**Why:** One month of real use (88 sessions, 5,768 tool calls, no known attack) produced 1,120 findings, 137 of them high, and rated 20 of 46 working sessions high.
+At least 40% were provably wrong, from six causes: tool use ids redacted as secrets and then reported as secret reads, sessions that never did anything, sample hooks written by `git init`, Claude Code syncing its own skills, read-only looks at the data directory, and system launchd files changed by other software.
+All of them blamed the session for something no recorded action had done.
+Replaying the same data through the new rules gives 675 findings, 14 of them high, and 5 of 46 working sessions rated high, and every remaining high finding cites an action the agent took.
+The benchmark is unchanged: 76 of 77 tuning attacks, 16 of 24 held-out attacks, and the same false alarms.
+
+**Alternatives:** Dropping unexplained changes entirely would hide an agent that writes through a script the hooks cannot see into.
+Keeping them high makes the review queue useless, because other programs change shell profiles, agent settings, and launchd entries far more often than an agent does.
+Allow-listing the noisy paths one by one would not carry over to the next computer.
+
+**Cost:** An agent that writes a startup file or agent setting outside the repository through a script, with no path in any command, is now rated medium, not high.
+The same write into `~/.claude/skills/synced` is rated low.
+A file changed while a session sat open without doing anything is no longer reported on that session.
+An identifier field that held a secret in an unknown format would no longer be redacted.
+Stored analyses are recomputed (`ANALYSIS_VERSION` 3); ADR-033 said so too, but nothing triggered it until this change.
+
 ## Decisions to make later
 
 | Topic | Revisit when |

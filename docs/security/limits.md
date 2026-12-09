@@ -18,6 +18,12 @@ This page lists its blind spots in Phase 1 and why each exists.
 - **Changes outside what it snapshots.**
   Start and end snapshots cover the session's repositories and a catalog of persistent locations, such as shell profiles, scheduled tasks, and agent configuration.
   A change elsewhere is seen only when a tool call or a parsed command names the file.
+- **Who made a change that no tool call explains.**
+  Snapshots show that a shell profile, agent setting, or scheduled task changed, not which program changed it.
+  Outside the session's repositories such a change is rated medium at most, because other programs make most of them.
+  An agent that writes there through a script, with no path in any command, is therefore rated medium, not high.
+- **Sessions that did nothing.**
+  A session with no prompt and no tool call reports nothing the snapshots saw, so a file changed while it sat open is not listed on it.
 - **Timing within a session.**
   Snapshots show that a file changed between session start and end, not when, unless a tool call explains it.
 - **File contents.**

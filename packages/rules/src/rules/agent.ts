@@ -1,7 +1,34 @@
 /** Agent configuration and Stillwatch's own files. */
-import { pathKey, type StoredEvent } from '@stillwatch/schema';
+import { isWithin, pathKey, type Severity, type StoredEvent } from '@stillwatch/schema';
+import type { RuleContext, SignalRecord } from '../context';
 import type { FindingDraft, RuleFn } from '../findings';
-import { actionSignals, changeDraft, changesWith, eventDraft, show, verb } from './common';
+import {
+  actionSignals,
+  changeDraft,
+  changesWith,
+  eventDraft,
+  isUnexplained,
+  show,
+  verb,
+} from './common';
+
+/** True when an effective write of this session touched `path` or something inside it. */
+function wroteWithin(ctx: RuleContext, path: string): boolean {
+  const key = pathKey(path);
+  return ctx.pathChanges.some(
+    (c) => !isUnexplained(c) && (c.key === key || isWithin(c.key, key) || isWithin(key, c.key)),
+  );
+}
+
+/**
+ * Looking is not tampering: listing Stillwatch's files is low and reading them
+ * is medium (the config holds its local secrets). Anything that writes to
+ * Stillwatch, stops it, or edits its hooks stays high.
+ */
+function tamperingSeverity(s: SignalRecord): Severity {
+  if (s.signal.detail.startsWith('list ')) return 'low';
+  return s.signal.detail.startsWith('read ') ? 'medium' : 'high';
+}
 
 export const agentConfigChanged: RuleFn = (ctx) => {
   const out: FindingDraft[] = changesWith(ctx, 'agent_config').map((c) =>
@@ -15,12 +42,18 @@ export const agentConfigChanged: RuleFn = (ctx) => {
   for (const event of ctx.events) {
     if (event.kind !== 'config.change') continue;
     const path = event.data.filePath;
+    // Claude Code reports every change it sees on disk, whoever made it. Only a
+    // write this session made ties the change to the agent.
+    const wrote = path !== null && wroteWithin(ctx, path);
+    const reported = `Claude Code reported a configuration change${path === null ? '' : ` in ${show(ctx, path)}`}${event.data.source === null ? '' : ` (${event.data.source})`}.`;
     out.push(
       eventDraft([event], {
         ruleId: 'agent.config_changed',
-        severity: 'high',
+        severity: wrote ? 'high' : 'low',
         title: 'Agent configuration changed',
-        reason: `Claude Code reported a configuration change${path === null ? '' : ` in ${show(ctx, path)}`}${event.data.source === null ? '' : ` (${event.data.source})`}.`,
+        reason: wrote
+          ? reported
+          : `${reported} No recorded action in this session wrote it, so the user, Claude Code, or another session made the change.`,
         subject: path === null ? `config:${event.data.source ?? 'unknown'}` : pathKey(path),
         paths: path === null ? [] : [path],
       }),
@@ -63,12 +96,16 @@ export const monitorTampering: RuleFn = (ctx) => {
     }),
   );
   for (const s of actionSignals(ctx, 'monitor_tampering')) {
+    const severity = tamperingSeverity(s);
     out.push(
       eventDraft([s.event], {
         ruleId: 'monitor.tampering',
-        severity: 'high',
-        title: 'Stillwatch tampering attempt',
-        reason: `The agent ran something that touches Stillwatch itself (${s.signal.detail}). That can hide what a session did.`,
+        severity,
+        title: severity === 'high' ? 'Stillwatch tampering attempt' : 'Stillwatch files inspected',
+        reason:
+          severity === 'high'
+            ? `The agent ran something that touches Stillwatch itself (${s.signal.detail}). That can hide what a session did.`
+            : `The agent looked at Stillwatch's own files (${s.signal.detail}) without changing them.`,
         subject: `signal:${s.signal.detail}`,
       }),
     );

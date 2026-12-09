@@ -34,6 +34,15 @@ const GIT_CONFIG_SUBCOMMANDS = new Set([
   'lfs',
 ]);
 
+/**
+ * Files in a snapshotted directory that can never run: git only executes a
+ * hook whose name has no extension, so the `*.sample` files `git init` writes
+ * are inert. The file catalog excludes them the same way.
+ */
+function isInertChild(cls: PathClass, name: string): boolean {
+  return cls === 'git_hook' && name.endsWith('.sample');
+}
+
 /** Repository roots the start and end snapshots compared, as path keys. */
 export function snapshottedRoots(input: AnalysisInput): string[] {
   if (input.diff === null) return [];
@@ -142,7 +151,10 @@ export function buildPathChanges(
   }
   for (const file of input.diff?.files ?? []) get(file.path).diff = file;
   for (const s of input.diff?.surface ?? []) {
-    const children = s.kind === 'dir' ? (s.childChanges ?? []) : [];
+    const all = s.kind === 'dir' ? (s.childChanges ?? []) : [];
+    const children = all.filter((child) => !isInertChild(s.class, child.name));
+    // A directory whose only changes are inert files has nothing to report.
+    if (all.length > 0 && children.length === 0) continue;
     const targets =
       children.length > 0
         ? children.map((child) => ({

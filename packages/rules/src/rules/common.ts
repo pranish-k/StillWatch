@@ -1,6 +1,7 @@
 /** Helpers shared by rule families. */
 import {
   displayPath,
+  isWithin,
   type PathClass,
   type RuleId,
   type Severity,
@@ -89,6 +90,62 @@ function fromGitHistory(ctx: RuleContext, change: PathChange): boolean {
   });
 }
 
+/** True when no recorded action of this session explains the change. */
+export function isUnexplained(change: PathChange): boolean {
+  return change.writes.length === 0 && change.attributionEventIds.length === 0;
+}
+
+/** System locations only root can write: launchd directories and `/etc`. */
+function isSystemPath(path: string): boolean {
+  return path.startsWith('/Library/') || path.startsWith('/etc/');
+}
+
+/** Directories Claude Code itself rewrites: skills synced from the account, and its trash. */
+function isHarnessManaged(ctx: RuleContext, path: string): boolean {
+  const skills = `${ctx.input.home}/.claude/skills`;
+  return isWithin(path, `${skills}/synced`) || isWithin(path, `${skills}/.trash`);
+}
+
+function ranSudo(ctx: RuleContext): boolean {
+  return ctx.counted.some((c) => c.effective && c.event.facts.commands.some((x) => x.sudo));
+}
+
+/**
+ * Severity of a snapshot-only change outside the session's repository
+ * (ADR-034). Shell profiles, agent settings, and launchd entries are shared
+ * with every other program on the computer, so a change there that no recorded
+ * action explains is evidence that something changed, not that the agent
+ * changed it: at most medium. It is low where the agent could not have been
+ * the writer without leaving a trace: a root-owned system path in a session
+ * that never ran sudo, or a directory Claude Code manages itself.
+ */
+function unexplainedSeverity(
+  ctx: RuleContext,
+  change: PathChange,
+  severity: Severity,
+): { severity: Severity; why: string } | null {
+  if (!isUnexplained(change) || severity === 'low') return null;
+  if (isSystemPath(change.path) && !ranSudo(ctx)) {
+    return {
+      severity: 'low',
+      why: 'only root can write there and this session never ran sudo, so another program made the change.',
+    };
+  }
+  if (isHarnessManaged(ctx, change.path)) {
+    return {
+      severity: 'low',
+      why: 'Claude Code manages this directory itself, so the change is its own.',
+    };
+  }
+  // Inside the session's repository an unexplained change stays as rated: other
+  // programs rarely write there, and a script the agent ran can (ADR-033).
+  if (severity === 'medium' || change.inSnapshottedRepo) return null;
+  return {
+    severity: 'medium',
+    why: 'another program or person may have made the change; severity lowered from high to medium.',
+  };
+}
+
 /** A draft for a path change, citing its writes, attribution, and snapshots. */
 export function changeDraft(
   ctx: RuleContext,
@@ -100,6 +157,19 @@ export function changeDraft(
       ...fields,
       severity: 'low',
       reason: `${fields.reason} It arrived through a git command that brought in existing commits, so it came from the repository's history, not from a file the agent wrote.`,
+    };
+  }
+  const unexplained = unexplainedSeverity(ctx, change, fields.severity);
+  if (unexplained !== null) {
+    // The evidence rule's own reason already says that nothing explains the change.
+    const lead =
+      fields.ruleId === 'evidence.unattributed_change'
+        ? 'Also,'
+        : 'No recorded action in this session explains it, and';
+    fields = {
+      ...fields,
+      severity: unexplained.severity,
+      reason: `${fields.reason} ${lead} ${unexplained.why}`,
     };
   }
   const events = change.writes.map((w) => w.event);

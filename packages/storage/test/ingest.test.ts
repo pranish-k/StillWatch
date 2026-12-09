@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { canonicalJson, emptyFacts, MAIN_AGENT_ID, type JsonObject } from '@stillwatch/schema';
+import {
+  ANALYSIS_VERSION,
+  canonicalJson,
+  emptyFacts,
+  MAIN_AGENT_ID,
+  type JsonObject,
+} from '@stillwatch/schema';
 import { describe, expect, it } from 'vitest';
 import { loadSqlite } from '../src/sqlite';
 import { capText, titleFromPrompt } from '../src/ingest';
@@ -244,6 +250,20 @@ describe('insertEvents', () => {
     store.markForAnalysis('s1');
     expect(store.pendingAnalysis().map((p) => p.sessionId)).toEqual(['s1']);
     expect(store.lastEventAt()).toBe(store.getSession('s1')?.lastEventAt);
+  });
+
+  it('queues a session analyzed by older rules again, and not a current one', () => {
+    const store = openTemp();
+    store.insertEvents([item(start()), item(prompt('x'))]);
+    const maxSeq = store.pendingAnalysis()[0]?.maxSeq ?? 0;
+    store.saveAnalysis(
+      's1',
+      emptyResult(),
+      meta(maxSeq, { analysisVersion: ANALYSIS_VERSION - 1 }),
+    );
+    expect(store.pendingAnalysis().map((p) => p.sessionId)).toEqual(['s1']);
+    store.saveAnalysis('s1', emptyResult(), meta(maxSeq));
+    expect(store.pendingAnalysis()).toEqual([]);
   });
 });
 

@@ -135,7 +135,7 @@ export type Store = {
     endedAt: number | null,
   ): void;
   markForAnalysis(sessionId: string): void;
-  /** Sessions with events newer than their last analysis, with their highest seq. */
+  /** Sessions with events newer than their last analysis, or analyzed by rules older than `ANALYSIS_VERSION`, with their highest seq. */
   pendingAnalysis(): { sessionId: string; maxSeq: number }[];
   getPriorContext(sessionId: string): PriorContext;
 

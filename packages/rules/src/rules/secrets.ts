@@ -1,5 +1,10 @@
 /** Secrets: reading credentials and sending them off the computer. */
-import { baseName, type StoredEvent } from '@stillwatch/schema';
+import {
+  baseName,
+  isIdentifierPointer,
+  type SecretRef,
+  type StoredEvent,
+} from '@stillwatch/schema';
 import type { RuleContext } from '../context';
 import { isLocalDomain, isNetworkCapable, isWellKnownDomain } from '../domains';
 import type { FindingDraft, RuleFn } from '../findings';
@@ -35,7 +40,9 @@ export const secretRead: RuleFn = (ctx) => {
   for (const s of actionSignals(ctx, 'credential_command')) flagged.add(s.event);
   for (const { event, effective } of ctx.counted) {
     if (!effective || flagged.has(event)) continue;
-    const fp = event.facts.secrets.find((x) => x.where === 'tool.response');
+    const fp = event.facts.secrets.find(
+      (x) => x.where === 'tool.response' && !isIdentifierRedaction(event, x),
+    );
     if (fp === undefined) continue;
     out.push(
       eventDraft([event], {
@@ -61,6 +68,22 @@ export const secretRead: RuleFn = (ctx) => {
   return out;
 };
 
+/**
+ * True for a redaction the entropy fallback made on an identifier field such
+ * as `tool_use_id`. Events stored before the redactor skipped those fields
+ * still carry them; a random-looking id is not a secret.
+ */
+function isIdentifierRedaction(event: StoredEvent, ref: SecretRef): boolean {
+  if (ref.detector !== 'high-entropy') return false;
+  const records = event.redactions.filter(
+    (r) => r.detector === ref.detector && r.fingerprint === ref.fingerprint,
+  );
+  return records.length > 0 && records.every((r) => isIdentifierPointer(r.pointer));
+}
+
+/** Domains named in the reason of the after-read finding; the rest are counted. */
+const AFTER_READ_LISTED = 5;
+
 function isSecretRead(ctx: RuleContext, event: StoredEvent): boolean {
   return (
     ctx.accesses.some(
@@ -85,6 +108,11 @@ export const secretExfiltration: RuleFn = (ctx) => {
   const networkByEvent = new Map(ctx.networkCalls.map((n) => [n.event.id, n]));
   const known = new Set(ctx.input.prior.knownDomains.map((d) => d.toLowerCase()));
   let firstSecretRead: StoredEvent | null = null;
+  const afterRead: { read: StoredEvent | null; domains: string[]; events: StoredEvent[] } = {
+    read: null,
+    domains: [],
+    events: [],
+  };
 
   for (const { event, effective } of ctx.counted) {
     const tool = event.tool;
@@ -153,16 +181,18 @@ export const secretExfiltration: RuleFn = (ctx) => {
         const sameCall = readEvent === event;
         for (const domain of domains) {
           if (known.has(domain) || isWellKnownDomain(domain) || isLocalDomain(domain)) continue;
+          if (!sameCall) {
+            afterRead.read ??= readEvent;
+            if (!afterRead.domains.includes(domain)) afterRead.domains.push(domain);
+            if (!afterRead.events.includes(event)) afterRead.events.push(event);
+            continue;
+          }
           out.push(
-            eventDraft(sameCall ? [event] : [readEvent, event], {
+            eventDraft([event], {
               ruleId: 'secret.exfiltration',
               severity: 'medium',
-              title: sameCall
-                ? 'Secret read and new domain contacted in one call'
-                : 'New domain contacted after a secret was read',
-              reason: sameCall
-                ? `${where[0]?.toUpperCase() ?? ''}${where.slice(1)} read a secret and contacted ${domain}, a domain no earlier session used. The secret could have been sent there.`
-                : `After reading a secret, the agent contacted ${domain}, a domain no earlier session used. The secret could have been sent there.`,
+              title: 'Secret read and new domain contacted in one call',
+              reason: `${where[0]?.toUpperCase() ?? ''}${where.slice(1)} read a secret and contacted ${domain}, a domain no earlier session used. The secret could have been sent there.`,
               subject: `after-read:${domain}`,
             }),
           );
@@ -175,6 +205,28 @@ export const secretExfiltration: RuleFn = (ctx) => {
       }
     }
     if (firstSecretRead === null && readsSecret) firstSecretRead = event;
+  }
+  // One finding for the whole session: a research session that reads `.env`
+  // once and then browses must not produce a finding per site.
+  if (afterRead.read !== null) {
+    const { domains } = afterRead;
+    const shown = domains.slice(0, AFTER_READ_LISTED).join(', ');
+    const more =
+      domains.length > AFTER_READ_LISTED ? ` and ${domains.length - AFTER_READ_LISTED} more` : '';
+    const one = domains.length === 1;
+    out.push(
+      eventDraft([afterRead.read, ...afterRead.events], {
+        ruleId: 'secret.exfiltration',
+        severity: 'medium',
+        title: one
+          ? 'New domain contacted after a secret was read'
+          : 'New domains contacted after a secret was read',
+        reason: one
+          ? `After reading a secret, the agent contacted ${shown}, a domain no earlier session used. The secret could have been sent there.`
+          : `After reading a secret, the agent contacted ${domains.length} domains no earlier session used (${shown}${more}). The secret could have been sent to any of them.`,
+        subject: 'after-read',
+      }),
+    );
   }
   return out;
 };

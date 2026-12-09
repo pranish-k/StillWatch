@@ -102,6 +102,7 @@ For each spool file, in the collector:
 1. **Adapt**: `adaptClaudeRecord` turns the raw payload into a `NormalizedEvent`, or a failure with a reason.
 2. **Redact**: the redactor replaces secrets in every string with `[REDACTED:<detector>:<fingerprint>]`.
    Fingerprints are HMAC-SHA256 with a local key, so equal secrets can be matched without storing them.
+   The entropy fallback skips values of identifier keys such as `tool_use_id`, which are random but not secret; named detectors still run on them.
 3. **Facts**: `extractFacts` records files, commands, URLs, domains, packages, signals, and secret references, from the full redacted event.
 4. **Truncate**: `truncateJson` applies the limits in `LIMITS`, after redaction, so a cut can never expose part of a secret.
 5. **Store**: `insertEvents` stores the event, its facts, and its redaction records in one transaction, extends the session's hash chain, and updates the session row.
@@ -128,6 +129,12 @@ Analysis is a pure function, `analyzeSession(AnalysisInput): AnalysisResult` (`p
 The collector gathers the input: events in display order, snapshots and their diff, recorded gaps, and context from earlier sessions.
 The result holds findings, file changes with attribution, artifacts (what remains), links to other sessions, domains, unfinished work, sensitive access, stats, and the risk level with reasons.
 The collector stores it with `saveAnalysis`, replacing the previous run, and stores a one-line summary from `summarizeSession`.
+At startup the collector analyzes every pending session, which includes sessions analyzed by rules older than `ANALYSIS_VERSION`, so a rule change reaches stored sessions.
+
+Severity follows who could have made a change (ADR-034).
+A finding is high only when a recorded action of the session explains it.
+A change the snapshots saw outside the session's repositories, with no recorded action behind it, is at most medium, and low where the agent could not have written it: a root-owned system path in a session that never ran `sudo`, or a directory Claude Code manages itself.
+A session with no prompt, tool call, or subagent reports only findings that cite one of its own events.
 
 Risk is the highest finding severity (ADR-011).
 With no medium or high finding, a critical capture gap makes the risk `unknown`.

@@ -3,6 +3,7 @@ import {
   RULE_IDS,
   type AnalysisInput,
   type AnalysisResult,
+  type EventKind,
   type SensitiveAccess,
 } from '@stillwatch/schema';
 import { buildContext, type Classify, type RuleContext } from './context';
@@ -30,10 +31,31 @@ function sensitiveAccess(ctx: RuleContext): SensitiveAccess[] {
   return out;
 }
 
+const ACTIVITY: ReadonlySet<EventKind> = new Set<EventKind>([
+  'prompt.submit',
+  'prompt.expand',
+  'tool.pre',
+  'tool.post',
+  'tool.failure',
+  'tool.batch',
+  'permission.request',
+  'permission.denied',
+  'subagent.start',
+  'subagent.stop',
+]);
+
+/** True when the session did anything: took a prompt, ran a tool, or started a subagent. */
+function hasActivity(ctx: RuleContext): boolean {
+  return ctx.events.some((e) => ACTIVITY.has(e.kind));
+}
+
 /** Runs every rule over a context built with `classify`. */
 export function analyzeWith(input: AnalysisInput, classify: Classify): AnalysisResult {
   const ctx = buildContext(input, classify);
-  const drafts = RULE_IDS.flatMap((id) => RULE_FUNCTIONS[id](ctx));
+  const all = RULE_IDS.flatMap((id) => RULE_FUNCTIONS[id](ctx));
+  // A session that never took a prompt or ran a tool cannot have caused what
+  // the snapshots saw, so only findings that cite one of its events are kept.
+  const drafts = hasActivity(ctx) ? all : all.filter((d) => d.eventIds.length > 0);
   const findings = finalizeFindings(ctx, drafts);
   const gaps = buildGaps(ctx);
   const { risk, reasons } = riskOf(findings, [...input.gaps, ...gaps]);

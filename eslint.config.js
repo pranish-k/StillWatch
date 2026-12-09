@@ -18,6 +18,7 @@ export default defineConfig(
     '**/coverage/**',
     'lab/fixtures/**',
     '.claude/**',
+    '.notes/**',
   ]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,

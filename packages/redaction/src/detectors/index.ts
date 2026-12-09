@@ -52,6 +52,15 @@ export const STRING_DETECTORS: readonly StringDetector[] = [
   highEntropy,
 ];
 
+/**
+ * Every detector except the entropy fallback, for values of identifier keys
+ * (`tool_use_id`): a random-looking id is not a secret, but a vendor-shaped
+ * token stored under such a key still is.
+ */
+export const NAMED_DETECTORS: readonly StringDetector[] = STRING_DETECTORS.filter(
+  (d) => d !== highEntropy,
+);
+
 /** Detector id for values of secret-named keys in `redactJson`. */
 export const SECRET_FIELD_ID = 'secret-field';
 

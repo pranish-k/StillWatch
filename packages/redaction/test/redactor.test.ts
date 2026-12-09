@@ -86,6 +86,18 @@ describe('redactJson', () => {
     expect(result.redactions[0]?.pointer).toBe('/payload/a~1b/c~0d/0');
   });
 
+  it('keeps random-looking identifiers, and still redacts a real token stored under an id key', () => {
+    const id = `srvtoolu_${randomish(40, 31)}`;
+    const ids = r.redactJson({ results: [{ tool_use_id: id, sessionId: id, id }] });
+    expect(ids.redactions).toEqual([]);
+    expect(ids.value.results[0]).toEqual({ tool_use_id: id, sessionId: id, id });
+    // The same value under an ordinary key is still caught by the entropy fallback.
+    const text = r.redactJson({ output: id });
+    expect(text.redactions.map((x) => x.detector)).toEqual(['high-entropy']);
+    const token = r.redactJson({ request_id: fake.githubClassic() });
+    expect(token.redactions.map((x) => x.detector)).toEqual(['github-token']);
+  });
+
   it('redacts secret-named fields whole and keeps placeholders', () => {
     const input = {
       password: 'correct' + 'Horse9',

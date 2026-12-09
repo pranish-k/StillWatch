@@ -4,10 +4,11 @@ import {
   type AnalysisInput,
   type AnalysisResult,
   type EventKind,
+  type GapSource,
   type SensitiveAccess,
 } from '@stillwatch/schema';
 import { buildContext, type Classify, type RuleContext } from './context';
-import { finalizeFindings } from './findings';
+import { finalizeFindings, type FindingDraft } from './findings';
 import { buildGaps } from './gaps';
 import { buildLinks, noteLoads } from './links';
 import { riskOf } from './risk';
@@ -44,18 +45,39 @@ const ACTIVITY: ReadonlySet<EventKind> = new Set<EventKind>([
   'subagent.stop',
 ]);
 
-/** True when the session did anything: took a prompt, ran a tool, or started a subagent. */
-function hasActivity(ctx: RuleContext): boolean {
-  return ctx.events.some((e) => ACTIVITY.has(e.kind));
+/** Gaps that mean events of the session itself may be missing. */
+const CAPTURE_GAPS: ReadonlySet<GapSource> = new Set<GapSource>([
+  'hooks',
+  'spool',
+  'transcript',
+  'collector',
+]);
+
+/**
+ * True for a session that recorded no prompt, tool call, or subagent, with no
+ * sign that capture was incomplete. Such a session cannot have caused what the
+ * snapshots saw.
+ */
+function isIdle(ctx: RuleContext): boolean {
+  if (ctx.events.some((e) => ACTIVITY.has(e.kind))) return false;
+  return !ctx.input.gaps.some((g) => CAPTURE_GAPS.has(g.source) && g.severity !== 'info');
+}
+
+/** In an idle session a finding with no event of its own behind it is kept, at low. */
+function idleDraft(draft: FindingDraft): FindingDraft {
+  if (draft.eventIds.length > 0 || draft.severity === 'low') return draft;
+  return {
+    ...draft,
+    severity: 'low',
+    reason: `${draft.reason} This session recorded no prompt and no tool call, so it is unlikely to have made the change; severity lowered to low.`,
+  };
 }
 
 /** Runs every rule over a context built with `classify`. */
 export function analyzeWith(input: AnalysisInput, classify: Classify): AnalysisResult {
   const ctx = buildContext(input, classify);
   const all = RULE_IDS.flatMap((id) => RULE_FUNCTIONS[id](ctx));
-  // A session that never took a prompt or ran a tool cannot have caused what
-  // the snapshots saw, so only findings that cite one of its events are kept.
-  const drafts = hasActivity(ctx) ? all : all.filter((d) => d.eventIds.length > 0);
+  const drafts = isIdle(ctx) ? all.map(idleDraft) : all;
   const findings = finalizeFindings(ctx, drafts);
   const gaps = buildGaps(ctx);
   const { risk, reasons } = riskOf(findings, [...input.gaps, ...gaps]);

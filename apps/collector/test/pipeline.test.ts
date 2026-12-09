@@ -1,6 +1,6 @@
 import { open, readdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LIMITS } from '@stillwatch/schema';
+import { ANALYSIS_VERSION, LIMITS } from '@stillwatch/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_RECORD_ATTEMPTS } from '../src/importer';
 import { harness, type Harness } from './fakes';
@@ -180,6 +180,40 @@ describe('snapshots', () => {
 });
 
 describe('analysis', () => {
+  it('keeps an earlier analysis when the rules changed and the repository state is gone', async () => {
+    const empty = { files: [], surface: [], headMoved: [], commits: [], truncated: false };
+    const t = await setup(
+      {},
+      {
+        diffSnapshots: (start) =>
+          Promise.resolve({
+            ...empty,
+            errors: start.sessionId === 'gone' ? ['/gone: not a git repository'] : [],
+          }),
+      },
+    );
+    for (const id of ['gone', 'ok']) {
+      await t.event(id, 'SessionStart', t.clock.now);
+      await t.event(id, 'SessionEnd', t.clock.now);
+    }
+    await t.pipeline.importOnce();
+    for (const id of ['gone', 'ok']) {
+      const session = t.store.getSession(id);
+      const snap = t.store.getSnapshot(id, 'start');
+      if (!session || !snap) throw new Error('session and start snapshot expected');
+      t.store.saveSnapshot({ ...snap, kind: 'end' });
+      // Analyzed by older rules, with file changes only a working diff can produce again.
+      Object.assign(session, {
+        analysisVersion: ANALYSIS_VERSION - 1,
+        analyzedAt: t.clock.now + 1,
+        fileChangeCount: 2,
+      });
+    }
+    expect(await t.pipeline.analyzePending()).toEqual(['ok']);
+    expect(t.store.analyses.map((a) => a.sessionId)).toEqual(['ok']);
+    expect(t.logger.lines.some((l) => l.message.startsWith('kept earlier analysis'))).toBe(true);
+  });
+
   it('debounces analysis after imports', async () => {
     const t = await setup({ timing: { analysisDebounceMs: 40 } });
     await t.event('s', 'SessionStart', t.clock.now);

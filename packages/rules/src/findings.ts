@@ -54,16 +54,21 @@ function mergeInto(target: FindingDraft, d: FindingDraft): void {
   target.lastTs = Math.max(target.lastTs, d.lastTs);
 }
 
+/** Note on a draft whose evidence includes what the start and end snapshots saw. */
+export const SNAPSHOT_NOTE = 'matched by the start and end snapshots';
+
 type Pending = FindingDraft & { requested: boolean | null };
 
 /**
  * Drops an unattributed-change draft when a more specific rule already reports
- * the same path at the same severity or higher, so one changed file is one finding.
+ * the same snapshot change at the same severity or higher, so one changed file
+ * is one finding. Only drafts built from a snapshot change count: a rule that
+ * merely read the path, or an event about it, does not say the file changed.
  */
 function withoutRepeatedEvidence(drafts: readonly FindingDraft[]): FindingDraft[] {
   const reported = new Map<string, number>();
   for (const d of drafts) {
-    if (d.ruleId === 'evidence.unattributed_change') continue;
+    if (d.ruleId === 'evidence.unattributed_change' || d.note !== SNAPSHOT_NOTE) continue;
     for (const p of d.paths) {
       const key = pathKey(p);
       reported.set(key, Math.max(reported.get(key) ?? 0, severityRank(d.severity)));

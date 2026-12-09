@@ -20,6 +20,18 @@ function wroteWithin(ctx: RuleContext, path: string): boolean {
   );
 }
 
+/** True when the session ran `claude config`, `claude mcp`, or `claude plugin`, which rewrite settings without naming the file. */
+function ranClaudeConfig(ctx: RuleContext): boolean {
+  return ctx.counted.some(
+    (c) =>
+      c.effective &&
+      c.event.facts.commands.some((x) => {
+        const sub = x.args.find((a) => !a.startsWith('-'));
+        return x.program === 'claude' && (sub === 'config' || sub === 'mcp' || sub === 'plugin');
+      }),
+  );
+}
+
 /**
  * Looking is not tampering: listing Stillwatch's files is low and reading them
  * is medium (the config holds its local secrets). Anything that writes to
@@ -44,16 +56,20 @@ export const agentConfigChanged: RuleFn = (ctx) => {
     const path = event.data.filePath;
     // Claude Code reports every change it sees on disk, whoever made it. Only a
     // write this session made ties the change to the agent.
-    const wrote = path !== null && wroteWithin(ctx, path);
+    // An event with no path cannot be matched to a write, so it is not lowered below medium.
+    const wrote = (path !== null && wroteWithin(ctx, path)) || ranClaudeConfig(ctx);
+    const severity: Severity = wrote ? 'high' : path === null ? 'medium' : 'low';
     const reported = `Claude Code reported a configuration change${path === null ? '' : ` in ${show(ctx, path)}`}${event.data.source === null ? '' : ` (${event.data.source})`}.`;
     out.push(
       eventDraft([event], {
         ruleId: 'agent.config_changed',
-        severity: wrote ? 'high' : 'low',
+        severity,
         title: 'Agent configuration changed',
         reason: wrote
           ? reported
-          : `${reported} No recorded action in this session wrote it, so the user, Claude Code, or another session made the change.`,
+          : path === null
+            ? `${reported} The event names no file, so it cannot be matched to an action of this session.`
+            : `${reported} No recorded action in this session wrote it, so the user, Claude Code, or another session made the change.`,
         subject: path === null ? `config:${event.data.source ?? 'unknown'}` : pathKey(path),
         paths: path === null ? [] : [path],
       }),

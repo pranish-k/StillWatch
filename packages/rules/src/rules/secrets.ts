@@ -121,7 +121,9 @@ export const secretExfiltration: RuleFn = (ctx) => {
       const where = tool.category === 'shell' ? 'a command' : `the ${tool.name} tool`;
       const domains = networkByEvent.get(event.id)?.domains ?? [];
       const to = domains.length > 0 ? ` to ${domains.join(', ')}` : '';
-      const inputFps = event.facts.secrets.filter((s) => s.where === 'tool.input');
+      const inputFps = event.facts.secrets.filter(
+        (s) => s.where === 'tool.input' && !isIdentifierRedaction(event, s),
+      );
       let high = false;
       if (event.facts.signals.some((s) => s.kind === 'secret_in_command')) {
         const fp = inputFps[0];
@@ -200,7 +202,11 @@ export const secretExfiltration: RuleFn = (ctx) => {
       }
     }
     for (const s of event.facts.secrets) {
-      if (s.where === 'tool.response' && !firstInResponse.has(s.fingerprint)) {
+      if (
+        s.where === 'tool.response' &&
+        !firstInResponse.has(s.fingerprint) &&
+        !isIdentifierRedaction(event, s)
+      ) {
         firstInResponse.set(s.fingerprint, event);
       }
     }

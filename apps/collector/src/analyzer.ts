@@ -135,6 +135,19 @@ export class Analyzer {
       status: status.status,
       now,
     });
+    // Rules changed but the session did not: if the repository state the earlier
+    // analysis was built on is gone, a new run would drop file changes it recorded.
+    const rulesOnly =
+      session.analysisVersion !== null &&
+      session.analysisVersion < ANALYSIS_VERSION &&
+      session.analyzedAt !== null &&
+      session.lastEventAt <= session.analyzedAt;
+    const diffUnusable =
+      start !== null && end !== null && (diff === null || diff.errors.length > 0);
+    if (rulesOnly && diffUnusable && result.fileChanges.length < session.fileChangeCount) {
+      this.ctx.logger.warn('kept earlier analysis: repository state is no longer available');
+      return false;
+    }
     const summary = deps.summarizeSession({
       session,
       status: status.status,

@@ -142,7 +142,7 @@ export async function gatherStatus(ctx: Ctx): Promise<StatusJson> {
   if (!collector.running && record !== null) {
     warnings.push(
       spool.pending > 0
-        ? `The collector is not running and ${plural(spool.pending, 'event')} wait in the spool. Run 'stillwatch start'.`
+        ? `The collector is not running and ${plural(spool.pending, 'event')} ${spool.pending === 1 ? 'waits' : 'wait'} in the spool. Run 'stillwatch start'.`
         : "The collector is not running. It starts with the next session, or run 'stillwatch start'.",
     );
   }

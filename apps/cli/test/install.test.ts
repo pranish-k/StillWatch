@@ -222,3 +222,15 @@ describe('status with hooks from an older version', () => {
     expect((await run(['status'], { cliPath })).out).not.toContain('older version');
   });
 });
+
+describe('status with events waiting in the spool', () => {
+  it('agrees the verb with the number of waiting events', async () => {
+    const cliPath = await makeBundle(join(root, 'src', 'dist'), '0.1.0');
+    expect((await run(['install', '--no-start'], { cliPath })).code).toBe(0);
+    const spool = join(paths().swHome, 'spool', 'new');
+    await makeFile(join(spool, 'claude-code.Notification.a1'), '{}', 0o600);
+    expect((await run(['status'], { cliPath })).out).toContain('1 event waits in the spool.');
+    await makeFile(join(spool, 'claude-code.Notification.a2'), '{}', 0o600);
+    expect((await run(['status'], { cliPath })).out).toContain('2 events wait in the spool.');
+  });
+});

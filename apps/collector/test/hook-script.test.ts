@@ -99,8 +99,10 @@ describe('renderHookScript', () => {
     const fakeCli = join(root, "cli 'x'.mjs");
     await writeFile(
       fakeCli,
-      `import { writeFileSync } from 'node:fs';
-writeFileSync(${JSON.stringify(marker)}, JSON.stringify({ args: process.argv.slice(2), home: process.env.STILLWATCH_HOME }));\n`,
+      // Written to a temp file and renamed, so the poll below never reads a half-written marker.
+      `import { renameSync, writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(`${marker}.tmp`)}, JSON.stringify({ args: process.argv.slice(2), home: process.env.STILLWATCH_HOME }));
+renameSync(${JSON.stringify(`${marker}.tmp`)}, ${JSON.stringify(marker)});\n`,
     );
     await writeFile(
       script,

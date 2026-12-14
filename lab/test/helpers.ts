@@ -116,7 +116,9 @@ export function fakeDeps(
         },
         analyzeSession: () => Promise.resolve(),
         sweep: () => {
-          run.sweepOffsets.push((options.now ?? Date.now)() - Date.now());
+          // Read the real clock first, so a tick between the two reads cannot shorten the offset.
+          const real = Date.now();
+          run.sweepOffsets.push((options.now ?? Date.now)() - real);
           return Promise.resolve();
         },
         close: () => Promise.resolve(),

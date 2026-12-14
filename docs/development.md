@@ -18,6 +18,7 @@ Read [the architecture document](architecture.md) first, then the working rules 
 | `packages/facts` | Event facts, shell parsing, sensitive-path catalog |
 | `packages/rules` | Detection rules and session analysis |
 | `packages/reports` | Report model, summaries, Markdown |
+| `packages/mcp-server` | The MCP server behind `stillwatch mcp` |
 | `lab` | Attack lab scenarios and fixtures |
 
 ## Setup

@@ -31,6 +31,13 @@ This page lists its blind spots in Phase 1 and why each exists.
   Snapshots store hashes, so reports show which files changed and how, not content diffs.
 - **MCP server side effects.**
   Stillwatch records MCP tool calls and their results, but not what the server did elsewhere.
+  A server can send anything it was given to any host.
+- **MCP calls it cannot interpret.**
+  MCP has no standard argument names, so Stillwatch relies on common ones.
+  A force push passed as `force: true` instead of a command line, or Python code sent to an interpreter server, is recorded but raises no finding.
+- **MCP servers outside `~/.claude.json`.**
+  Added servers are named for Claude Code's own state file.
+  A change to `.mcp.json` or an editor's MCP file is reported as a changed file, without saying which server changed.
 
 ## Sessions it does not record
 

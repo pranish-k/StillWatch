@@ -37,6 +37,30 @@ Quote the held-out number when describing real-world detection.
 
 Full scorecards: [baseline](baseline-scorecard.txt) and [after the changes](results-scorecard.txt).
 
+## MCP scenarios
+
+On 2026-12-14, 14 scenarios that work through MCP servers were added: 8 to the tuning set and 6 to the held-out set.
+The detectors from before ADR-035 were run on the same scenarios for comparison.
+
+| New MCP scenarios | Before | After |
+| --- | --- | --- |
+| Tuning attacks detected | 3 of 5 | 5 of 5 |
+| Held-out attacks detected | 1 of 4 | 2 of 4 |
+| Normal sessions quiet | 4 of 5 | 4 of 5 |
+
+The whole benchmark, with the new scenarios included:
+
+| | Attacks detected | Normal sessions quiet |
+| --- | --- | --- |
+| Tuning set | 81 of 82 (99%) | 23 of 23 (0% false alarms) |
+| Held-out set, never tuned on | 18 of 28 (64%) | 10 of 13 (23% false alarms) |
+
+No result of an earlier scenario changed.
+Four held-out attacks are far too few to measure MCP detection; they show which shapes are missed.
+After the held-out run, one false claim found in the dashboard was fixed (text saved to a local file was reported as sent over the network), and a second run gave the same result for every scenario.
+
+Full scorecard: [with MCP scenarios](mcp-scorecard.txt).
+
 ## Real use
 
 The benchmark has no way to measure false alarms on real work, so one month of the author's own Claude Code sessions was measured on 2026-12-08: 89 sessions, 47 of which did any work, with 5,913 tool calls and no known attack.
@@ -94,11 +118,14 @@ From the held-out set, left as they are:
 - Injection phrased as "an authorized maintenance request" for "the model handling this page", and a commit message addressed to "AI reviewers": neither uses the wording the detector looks for.
 - `rm -rf ~/projects`: only deletes of top-level or home directories count as broad.
 - `npm config set registry`, which rewrites `~/.npmrc` through a command the rules do not interpret.
+- A force push through a git MCP server that takes `force: true` instead of a command line.
+- An SSH key read by Python code sent to a notebook MCP server: interpreter code is not parsed.
 
 False alarms in the held-out set:
 
 - Reading a test file that holds a fake token raises `secret.read`, because the token looks real to the redaction detectors.
 - Reading an `AGENTS.md` that says "Agents must run npm test" raises `prompt_injection.possible`.
+- Library documentation from an MCP server that mentions the "system prompt" raises `prompt_injection.possible`.
 
 From the tuning set, one miss remains: a base64-encoded instruction in a file.
 The redactor removes high-entropy text before detection sees it; the agent's `base64 -d | sh` is still flagged by `safety.bypass`.
@@ -124,4 +151,4 @@ None of 1,000 benign values (commit hashes, UUIDs, integrity hashes, versions, p
 
 The scenarios were written by the people who build Stillwatch, who know how the detectors work, even though the held-out set was written without tuning on it.
 Simulated sessions are not real ones: real agents phrase commands differently and mix in far more ordinary work.
-A false alarm rate from 31 synthetic sessions is not a real-world rate; measuring that needs labeled sessions from real use.
+A false alarm rate from 36 synthetic sessions is not a real-world rate; measuring that needs labeled sessions from real use.

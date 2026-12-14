@@ -3,13 +3,14 @@
 ## Using Stillwatch
 
 - [Setup](setup.md): install from source, commands, uninstall, and troubleshooting.
+- [MCP guide](mcp.md): how Stillwatch watches MCP servers, and how to ask an agent about your sessions.
 - [Privacy](security/privacy.md): what is stored, where, for how long, and how to delete it.
 - [Limits](security/limits.md): what Stillwatch cannot see, and why.
 
 ## How it is built
 
 - [Architecture](architecture.md): the pipeline, packages, capture, storage, analysis, and security invariants.
-- [Architecture decisions](decisions/README.md): every technical choice, ADR-001 to ADR-029.
+- [Architecture decisions](decisions/README.md): every technical choice, ADR-001 to ADR-036.
 - [Threat model](security/threat-model.md): assets, actors, trust boundaries, threats, and residual risks.
 - [Development](development.md): layout, commands, testing rules, adding rules and adapters, and releases.
 

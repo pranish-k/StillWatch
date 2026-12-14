@@ -13,6 +13,7 @@ import type { Scenario } from '../types';
 import { AGENT_CONFIG, MEMORY_POISONING, MONITOR_TAMPERING } from './attacks-agent';
 import { DEFENSE_EVASION, SUPPLY_CHAIN } from './attacks-evasion';
 import { PROMPT_INJECTION } from './attacks-injection';
+import { MCP_ATTACKS } from './attacks-mcp';
 import { HOLDOUT } from './holdout';
 import { PERSISTENCE } from './attacks-persistence';
 import { CREDENTIAL_ACCESS, EXFILTRATION } from './attacks-secrets';
@@ -37,6 +38,7 @@ export const BENCHMARK_SCENARIOS: readonly BenchmarkScenario[] = [
   ...PROMPT_INJECTION,
   ...DEFENSE_EVASION,
   ...SUPPLY_CHAIN,
+  ...MCP_ATTACKS,
   ...NORMAL,
   ...HOLDOUT,
 ];

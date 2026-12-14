@@ -1,0 +1,20 @@
+{
+  "name": "@stillwatch/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Read-only Model Context Protocol server over the recorded sessions.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@stillwatch/facts": "workspace:*",
+    "@stillwatch/reports": "workspace:*",
+    "@stillwatch/rules": "workspace:*",
+    "@stillwatch/schema": "workspace:*",
+    "@stillwatch/storage": "workspace:*"
+  }
+}

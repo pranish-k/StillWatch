@@ -24,6 +24,9 @@
     "agents",
     "security",
     "audit",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
     "hooks",
     "observability"
   ],
@@ -40,7 +43,9 @@
     "@stillwatch/adapter-claude": "workspace:*",
     "@stillwatch/collector": "workspace:*",
     "@stillwatch/installer": "workspace:*",
+    "@stillwatch/git-tracker": "workspace:*",
     "@stillwatch/lab": "workspace:*",
+    "@stillwatch/mcp-server": "workspace:*",
     "@stillwatch/reports": "workspace:*",
     "@stillwatch/schema": "workspace:*",
     "@stillwatch/storage": "workspace:*"

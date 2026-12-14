@@ -558,7 +558,8 @@ Rating a first-seen server medium would flag most sessions of anyone who tries n
 
 **Cost:** Conventions miss tools with unusual names, structured flags such as `force: true`, and code passed to an interpreter.
 An absolute path in a remote system, such as `/Shared/report.md` in a drive, is recorded as a local path.
-Stored analyses are recomputed (`ANALYSIS_VERSION` 4, `FACTS_VERSION` 3), and the database gains a table (schema version 2).
+Stored analyses are recomputed (`ANALYSIS_VERSION` 4), and the database gains a table (schema version 2).
+Facts are computed at import (`FACTS_VERSION` 3), so MCP calls recorded earlier keep their old facts.
 
 ### ADR-036: An opt-in, read-only MCP server, written without the SDK
 

@@ -33,6 +33,7 @@ Three more things are specific to MCP:
 Each report and the dashboard have an "MCP servers" section: which servers the session called, which tools, how often, and how many calls failed.
 
 Stillwatch sees calls and their results, not what a server did elsewhere; see [the limits](security/limits.md).
+Sessions recorded before version 0.1.0-alpha.3 get the new section, but the files and commands in their MCP calls are not read again.
 
 ## The Stillwatch MCP server
 
@@ -45,7 +46,7 @@ It is read-only.
 claude mcp add --scope user stillwatch -- stillwatch mcp
 ```
 
-The command is newer than version 0.1.0-alpha.2.
+This needs Stillwatch 0.1.0-alpha.3 or newer.
 From a clone, build it first and give the path:
 
 ```sh

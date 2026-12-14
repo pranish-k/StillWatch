@@ -4,6 +4,9 @@ Stillwatch keeps everything on your computer.
 It makes no network requests, sends no telemetry, and uses no cloud model in Phase 1.
 Its local server listens on `127.0.0.1` only.
 
+The optional [MCP server](../mcp.md) is the one way recorded data reaches a model.
+It is off until you add it to a client, it shows one project unless you ask for all, and what it returns goes wherever that client's model runs, which may be the cloud.
+
 ## Where data lives
 
 Everything is under `~/.stillwatch`, or the directory in `STILLWATCH_HOME`.

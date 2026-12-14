@@ -26,9 +26,10 @@ flowchart TD
   J --> H
   H --> K[Local API and dashboard]
   H --> L[Markdown report]
+  H -->|read-only, opt-in| M[MCP server]
 ```
 
-Nothing leaves the computer.
+Stillwatch sends nothing off the computer.
 There are no runtime dependencies: Node built-ins only (`node:sqlite`, `node:http`, `node:crypto`), bundled into one file.
 
 ## Packages
@@ -44,9 +45,10 @@ There are no runtime dependencies: Node built-ins only (`node:sqlite`, `node:htt
 | `packages/facts` | Event facts, shell parsing, sensitive-path catalog | schema |
 | `packages/rules` | Rules, session analysis, status, risk | schema, facts |
 | `packages/reports` | Report model, summaries, Markdown, event descriptions | schema |
+| `packages/mcp-server` | Read-only MCP server over stored sessions: protocol, tools, resources, prompts, output safety | schema, facts, storage, reports, rules |
 | `apps/collector` | Data dir, config, hook script, import pipeline, snapshots, analysis scheduling, HTTP API, auth | all packages |
 | `apps/web` | React dashboard, built to static files | schema |
-| `apps/cli` | The `stillwatch` command and the published npm package | collector, installer, lab |
+| `apps/cli` | The `stillwatch` command and the published npm package | collector, installer, mcp-server, lab |
 | `lab` | Attack lab scenarios and scorecard | collector |
 
 Packages never reach into each other's internals; they import only from a package's `src/index.ts`.
@@ -117,11 +119,20 @@ Snapshots record state at session start and end (ADR-021), as hashes only, never
 - For each repository (the session's cwd and directories added with `/add-dir`): HEAD, branch, effective hooks path, and an overlay of working tree differences from HEAD (path to blob hash), including untracked files that are not ignored.
 - The persistence surface: shell profiles, ssh files, crontab output, launchd and systemd entries, agent configuration, memory files, `.git/hooks`, `.git/config`, and Stillwatch's own files.
   The catalog lives in `packages/facts`.
+- The MCP servers registered in `~/.claude.json`, one hash per server.
+  Claude Code rewrites the rest of that file constantly, so it is not compared.
 
 Comparing two snapshots gives the files that changed and the persistence entries that changed, independent of what the agent reported.
 A change with no matching tool call becomes an unattributed change.
 Git always runs with `execFile`, never a shell, and with every config-driven program execution disabled (see `packages/git-tracker/src/index.ts`).
 A late or missing snapshot is a capture gap, stated in the report.
+
+## MCP calls
+
+MCP has no standard shape for tool arguments, so `packages/facts` reads conventions (ADR-035): a verb in the tool's name, and common argument names such as `path`, `source`, and `command`.
+The result is the same facts a built-in tool produces, so every rule covers MCP tools without knowing about them.
+Only absolute, `~`, and `file://` paths count, because a relative path often names a file in a remote repository.
+Text saved to the user's own files is not treated as sent over the network; everything else a server is given is.
 
 ## Analysis
 
@@ -160,6 +171,19 @@ The server also rejects requests whose `Host` is not `127.0.0.1:<port>` or `loca
 Responses carry a strict Content Security Policy (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` for API responses.
 The dashboard renders all session data as text and never uses `dangerouslySetInnerHTML`.
 
+## MCP server
+
+`stillwatch mcp` is a separate process that an MCP client starts (ADR-036).
+It opens the database, serves stored sessions over standard input and output, and ends when its input closes.
+It never writes sessions, runs analysis, or talks to the collector.
+Each message goes through these steps in `packages/mcp-server`:
+
+1. `stdio.ts` splits lines, refuses lines over 1 MiB, and answers in order.
+2. `protocol.ts` checks the JSON-RPC envelope, and `server.ts` handles the stateless and the handshake revisions of MCP.
+3. `schema.ts` checks arguments against the tool's input schema.
+4. `sessions.ts` limits every lookup to the chosen project.
+5. `safe-text.ts` cleans each recorded string, and withholds one that reads like orders for an agent.
+
 ## Data directory
 
 ```text
@@ -184,6 +208,7 @@ The dashboard renders all session data as text and never uses `dangerouslySetInn
 | `stillwatch open [--no-browser]` | Starts the collector if needed and opens the dashboard with a login link |
 | `stillwatch sessions [--json] [--limit <n>]` | Lists sessions in the review order |
 | `stillwatch report <id\|latest> [--out <file>]` | Writes a redacted Markdown report |
+| `stillwatch mcp [--project <dir> \| --all-projects]` | Serves stored sessions to an MCP client, read-only |
 | `stillwatch delete-data (--session <id> \| --older-than <days> \| --all) [--yes]` | Deletes data |
 | `stillwatch verify [--session <id>]` | Verifies event hash chains |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab and prints a scorecard |
@@ -196,6 +221,7 @@ These hold everywhere in the code base.
 - No process is ever started through a shell, and no session data is ever placed in a command line.
 - Secrets are redacted before storage, before logs, and before display.
 - Nothing listens on anything but `127.0.0.1`, and nothing makes network requests.
+- Recorded text reaches a model only through the MCP server, which the user adds, is read-only, and withholds text that tries to steer the reader.
 - Files Stillwatch creates are mode 0600 and directories 0700.
 - The capture hook never writes to stdout and always exits 0, so it cannot change what the agent does.
 - Install edits only Stillwatch's own hook entries and keeps a backup; uninstall removes exactly those entries.

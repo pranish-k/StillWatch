@@ -113,7 +113,7 @@ The dashboard has three pages.
 
 - **Sessions** lists sessions riskiest first.
   Filter by risk or status, search titles and projects, or switch to newest first; the filters stay in the address, so back and reload keep them.
-- **A session** opens on its report: a summary, why it got its risk level, what remains after it ended, files changed, sensitive access, network, and capture gaps.
+- **A session** opens on its report: a summary, why it got its risk level, what remains after it ended, files changed, sensitive access, network, MCP servers, and capture gaps.
   Every finding links to the events behind it in the **Timeline** tab, where you can step through events with the arrow keys or `j` and `k`, and press Escape to close an event.
   From a session you can download the Markdown report, analyze it again, or delete it.
 - **Status** shows whether the hooks are installed, whether the collector is keeping up, and where data is kept.
@@ -124,6 +124,7 @@ The dashboard shows all session data as plain text, so a hostile file name or co
 | --- | --- |
 | `stillwatch sessions [--json] [--limit <n>]` | Lists sessions, riskiest first |
 | `stillwatch report <id\|latest> [--out <file>]` | Writes a redacted Markdown report |
+| `stillwatch mcp [--project <dir> \| --all-projects]` | Serves recorded sessions to an MCP client, read-only; see the [MCP guide](mcp.md) |
 | `stillwatch start`, `stillwatch stop` | Starts or stops the background collector |
 | `stillwatch verify [--session <id>]` | Checks the event hash chains for edits |
 | `stillwatch delete-data (--session <id> \| --older-than <days> \| --all) [--yes]` | Deletes recorded data |

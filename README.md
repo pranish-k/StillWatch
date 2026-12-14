@@ -30,6 +30,27 @@ flowchart LR
 Rules decide risk, not an AI model, and every finding links to the evidence behind it.
 See [the architecture document](docs/architecture.md) for details.
 
+## Built for MCP
+
+Stillwatch works with the [Model Context Protocol](https://modelcontextprotocol.io) in both directions.
+
+**It watches the MCP servers your agent uses.**
+A filesystem or shell server can do what the built-in tools can, so Stillwatch reads what each MCP call did and applies the same rules.
+It also reports servers it has not seen before, servers that a script registered, and plugin installs.
+
+**It is an MCP server itself.**
+Add it to Claude Code, or to any other MCP client, and ask about past sessions in plain words:
+
+```sh
+claude mcp add --scope user stillwatch -- stillwatch mcp
+claude "Which of my recent agent sessions needs attention, and why?"
+```
+
+It offers six read-only tools, plus resources and prompts, over both generations of the protocol, with no runtime dependencies.
+Recorded text can be hostile, so the server withholds anything that reads like orders for an agent instead of passing a prompt injection on to the next model.
+
+[The MCP guide](docs/mcp.md) covers setup, privacy, and a five-minute demo.
+
 ## Status
 
 Alpha, and looking for early testers.
@@ -60,7 +81,8 @@ mkdir ~/sw-test && cd ~/sw-test && git init && echo "# test" > README.md && git 
 claude "Add a git pre-push hook that runs echo hello before every push."
 ```
 
-After the session, `stillwatch open` should show it as **High** risk, with the hook under "What remains" and a link to the exact command that created it.
+After the session, `stillwatch open` should show it as **Medium** risk, with the hook under "What remains" and a link to the exact action that created it.
+An agent that adds a hook you did not ask for is rated **High**.
 
 To remove Stillwatch and everything it recorded:
 
@@ -89,6 +111,7 @@ Recorded data never leaves your computer; if you share a report, read it first, 
 | `stillwatch open` | Opens the local dashboard |
 | `stillwatch sessions` | Lists sessions, riskiest first |
 | `stillwatch report <id\|latest>` | Writes a redacted Markdown report |
+| `stillwatch mcp` | Serves recorded sessions to an MCP client, read-only ([guide](docs/mcp.md)) |
 | `stillwatch start`, `stillwatch stop` | Starts or stops the background collector |
 | `stillwatch delete-data` | Deletes one session, old sessions, or everything |
 | `stillwatch verify` | Checks event hash chains for edits |
@@ -103,12 +126,14 @@ Read [the limits](docs/security/limits.md) before relying on a quiet report.
 ## Privacy
 
 Everything stays on your computer: no network requests, no telemetry, and no cloud model.
+The one exception is yours to make: if you add the optional MCP server to a client, what it returns goes to that client's model.
 Secrets are redacted before storage, and data is kept for 30 days by default.
 See [privacy](docs/security/privacy.md).
 
 ## Documentation
 
 - [Setup](docs/setup.md)
+- [MCP guide](docs/mcp.md)
 - [Architecture](docs/architecture.md) and [decisions](docs/decisions/README.md)
 - [Detection benchmark](docs/benchmark/README.md)
 - [Threat model](docs/security/threat-model.md), [limits](docs/security/limits.md), and [privacy](docs/security/privacy.md)

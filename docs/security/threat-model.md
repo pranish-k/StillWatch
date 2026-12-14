@@ -29,6 +29,7 @@ It does not try to defend the computer against someone who already controls the 
 | Prompt injection in repository or web content | Text the agent reads, such as a README, a web page, or a tool result, that tries to steer the agent or Stillwatch |
 | A misbehaving agent running as the user | Everything the user can do: edit files, settings, and Stillwatch's own data, run any program |
 | Malicious local web pages | JavaScript in the user's browser that tries to reach the local API through DNS rebinding or cross-site requests |
+| An MCP server the agent uses | Runs as the user, sees what it is given, and returns text straight into the agent's context |
 | Other local users | Read access to world-readable files, and network access to `127.0.0.1` |
 | A malicious dependency | Code that runs at build or install time, or ships inside the package |
 | Someone with access to the user's account | Full control of the computer; out of scope to defend against |
@@ -43,12 +44,15 @@ It does not try to defend the computer against someone who already controls the 
 4. **Collector to git.** Snapshots run git inside repositories an agent may have tampered with, so every git call disables configuration that runs programs ([ADR-021](../decisions/README.md#adr-021-start-and-end-snapshots-instead-of-a-live-file-watcher)).
 5. **Stillwatch to Claude Code settings.** Install and uninstall edit a file the user owns ([ADR-028](../decisions/README.md#adr-028-user-scope-install-by-default)).
 
+6. **Database to MCP client.** `stillwatch mcp` hands recorded, untrusted text to a model the user chose ([ADR-036](../decisions/README.md#adr-036-an-opt-in-read-only-mcp-server-written-without-the-sdk)).
+   The client's requests are untrusted too, because the model writing them may have been steered.
+
 ## Threats and mitigations
 
 | ID | Threat | Mitigation | Reference |
 | --- | --- | --- | --- |
 | T1 | Stillwatch becomes a second copy of the secrets it sees | Redaction before storage, logs, and display; fingerprints instead of values; truncation only after redaction; raw spool files deleted after import; files 0600 and directories 0700 | ADR-009, ADR-027 |
-| T2 | Prompt injection steers Stillwatch's judgment | Fixed rules decide risk, and no model reads session data in Phase 1; injection-like text becomes a signal, not an instruction | ADR-010, ADR-023 |
+| T2 | Prompt injection steers Stillwatch's judgment | Fixed rules decide risk, and no model takes part in the decision; injection-like text becomes a signal, not an instruction | ADR-010, ADR-023 |
 | T3 | Script injection in the dashboard through file names, commands, or tool output | Text-only rendering, a lint rule against `dangerouslySetInnerHTML`, a strict Content Security Policy, and escaped Markdown export | ADR-022 |
 | T4 | A web page reads the local API through DNS rebinding | Listen on `127.0.0.1` only; reject any `Host` other than `127.0.0.1:<port>` or `localhost:<port>`; require a bearer token | ADR-013, ADR-022 |
 | T5 | Cross-site requests or cookie leakage across local ports | No cookies; the token lives in `localStorage`, scoped to origin and port; `Origin` checked on state-changing requests | ADR-022 |
@@ -63,6 +67,10 @@ It does not try to defend the computer against someone who already controls the 
 | T14 | A malicious dependency | Zero runtime dependencies, blocked install scripts, a lockfile, and CI actions pinned to commit hashes | ADR-015, ADR-019, ADR-029 |
 | T15 | Install damages the user's settings | Settings are parsed, never edited as text; invalid JSON is refused; a backup is taken; writes are atomic; uninstall removes exactly Stillwatch's entries | ADR-028 |
 | T16 | False confidence from a quiet dashboard | Capture gaps appear in every report, the [limits document](limits.md) lists blind spots, and Stillwatch never claims full protection | Detailed spec principles |
+| T17 | An injection recorded in one session steers the model that reads it later through the MCP server | Text that reads like orders for an agent is withheld; hidden characters are removed or made visible; results are labeled untrusted; the agent's own final message is left out; there is no tool that changes anything | ADR-036 |
+| T18 | A steered model uses the MCP server to collect private data from other projects | The server is opt-in and shows one project by default; an id outside it answers like one that does not exist; secrets were redacted before storage | ADR-036 |
+| T19 | A hostile or broken client exhausts the MCP server | 1 MiB message limit, schema checks with bounded lengths and counts, a rate limit, and answers in order with backpressure | ADR-036 |
+| T20 | An agent avoids the rules by working through an MCP server instead of built-in tools | MCP calls produce the same facts as built-in tools; new and newly registered servers are reported | ADR-035, residual risk R8 |
 
 ## Residual risks
 
@@ -77,6 +85,9 @@ These risks are accepted for Phase 1 and must be stated to testers.
 - **R5: No network visibility.** Stillwatch sees only domains named in tool calls, not traffic.
 - **R6: Dropped events.** If the spool cannot be written, for example on a full disk, the hook drops the event rather than interrupt the agent.
 - **R7: Raw payloads on disk.** Unredacted payloads exist in the spool until the collector imports them, protected only by file permissions.
+
+- **R8: MCP tools with unusual names or arguments.** Stillwatch reads conventions, so a tool that hides its purpose, takes structured flags instead of a command line, or runs code in another language is recorded but not understood.
+- **R9: Missed injection in MCP results.** Withholding uses the same patterns as detection, so steering text in unusual wording can reach the reading model.
 
 ## Revisit in Phase 2
 

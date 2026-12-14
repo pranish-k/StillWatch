@@ -38,6 +38,11 @@ ADR-016 onward record choices made while building.
 | ADR-029 | pnpm workspace with internal TypeScript-source packages | Accepted |
 | ADR-030 | The hook runs from stable paths, copying the CLI out of temporary caches | Accepted |
 | ADR-031 | Publish one npm package, MIT licensed, with alpha versions on `latest` | Accepted |
+| ADR-032 | A detection benchmark with a held-out set | Accepted |
+| ADR-033 | Severity follows evidence the user asked for it, and content | Accepted |
+| ADR-034 | Severity follows who could have made the change | Accepted |
+| ADR-035 | MCP calls produce the same facts as built-in tools | Accepted |
+| ADR-036 | An opt-in, read-only MCP server, written without the SDK | Accepted |
 
 To change a decision, add a new record that replaces the old one.
 Keep the original, so the reasoning stays visible.
@@ -528,6 +533,57 @@ A file changed while a session sat open without doing anything is rated low on t
 A session whose hooks delivered only its start and end, with no recorded capture gap, looks idle and is rated the same way.
 A protocol identifier field that held a secret in an unknown format would no longer be redacted.
 Stored analyses are recomputed (`ANALYSIS_VERSION` 3); ADR-033 said so too, but nothing triggered it until this change.
+
+### ADR-035: MCP calls produce the same facts as built-in tools
+
+**Decision:** `packages/facts` reads what an MCP call did from the tool's name and its argument names, and records it as the same file, command, and network facts a built-in tool gives.
+
+- A verb in the tool's name, or in a one-word `command` or `action` argument, says whether a path was read, written, listed, or deleted.
+- Only absolute, `~`, and `file://` paths count.
+- Text saved to a file under the home or project directory is not "sent over the network", and a command is judged by its own facts.
+  Anything else given to a server counts as sent, because the server can forward it.
+- Every session stores one record per server it called, and the first use of a server is a low finding (`mcp.new_server`).
+- Snapshots read the server names in `~/.claude.json` and keep one hash per server (`mcp_servers` in the persistence surface).
+  A changed server is an `agent.config_changed` finding that names it.
+- `claude plugin install` and `claude plugin marketplace add` are reported by the same rule.
+
+**Why:** Before this, rules saw an MCP call as a name and a blob of JSON, so a shell server could force push or edit the crontab with no finding.
+Producing ordinary facts means no rule needs an MCP version, and a new rule covers MCP from the start.
+`~/.claude.json` holds counters and history that change in every session, so hashing the whole file would report every session.
+
+**Alternatives:** A list of known servers and their argument names would be exact, but stale within weeks and silent about every other server.
+Asking each server for its tool schemas would mean starting or contacting it, and Stillwatch makes no network requests.
+Rating a first-seen server medium would flag most sessions of anyone who tries new servers.
+
+**Cost:** Conventions miss tools with unusual names, structured flags such as `force: true`, and code passed to an interpreter.
+An absolute path in a remote system, such as `/Shared/report.md` in a drive, is recorded as a local path.
+Stored analyses are recomputed (`ANALYSIS_VERSION` 4, `FACTS_VERSION` 3), and the database gains a table (schema version 2).
+
+### ADR-036: An opt-in, read-only MCP server, written without the SDK
+
+**Decision:** `stillwatch mcp` serves stored sessions to an MCP client over standard input and output.
+
+- The user adds it to a client; install never does.
+- It is read-only: six tools, two resources, and two prompts, none of which changes, deletes, or re-analyzes anything.
+- It shows one project by default, resolved from `CLAUDE_PROJECT_DIR` or the working directory, and every project only with `--all-projects`.
+- Recorded text that reads like orders for an agent is withheld, using the detector behind `prompt_injection.possible`.
+- It supports the stateless revision `2026-07-28` and the handshake revisions `2025-11-25` and `2025-06-18`.
+- It is written with Node built-ins, not the official TypeScript SDK.
+
+**Why:** People ask "what did the agent do yesterday" inside the agent they already have open.
+Standard input and output needs no port, no token, and no listener, and the client starts and stops the process.
+A model that reads a session recorded during an attack is the next target, so output safety belongs in the server and not in advice to the user.
+ADR-019 allows no runtime dependencies, and the part of the protocol a read-only server needs is small enough to write and test fully.
+The official clients of both generations were used to check it.
+
+**Alternatives:** The SDK would track protocol changes for us, but brings its dependency tree into a security tool that ships as one audited file.
+Serving MCP over HTTP from the collector would add a second authenticated surface to a long-running process.
+Tools that delete sessions or start an analysis would let an injected instruction destroy evidence.
+Letting the model rate risk would break ADR-010.
+
+**Cost:** New protocol revisions must be followed by hand.
+What a tool returns reaches the client's model, which may run in the cloud, so "data never leaves the computer" now has one exception the user controls.
+Withholding is pattern based: it can miss steering text, and it can hide a harmless sentence, which the dashboard still shows.
 
 ## Decisions to make later
 

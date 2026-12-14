@@ -20,6 +20,7 @@
 - [Detailed spec](planning/detailed-spec.md): requirements, system design, hook events, rules, and reports.
 - [Project guideline](planning/project-guideline.md): Phase 1 scope, stages, working rules, and quality gates.
 - [Phase 1 task plan](planning/phase-1-task-plan.md): task-level work for each stage.
+- [Guard and sandbox plan](planning/guard-and-sandbox-plan.md): proposed checks before a risky call runs, and a sandbox for what agents leave behind.
 
 ## Research
 

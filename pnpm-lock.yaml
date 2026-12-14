@@ -208,12 +208,18 @@ importers:
       '@stillwatch/collector':
         specifier: workspace:*
         version: link:../collector
+      '@stillwatch/git-tracker':
+        specifier: workspace:*
+        version: link:../../packages/git-tracker
       '@stillwatch/installer':
         specifier: workspace:*
         version: link:../../packages/installer
       '@stillwatch/lab':
         specifier: workspace:*
         version: link:../../lab
+      '@stillwatch/mcp-server':
+        specifier: workspace:*
+        version: link:../../packages/mcp-server
       '@stillwatch/reports':
         specifier: workspace:*
         version: link:../../packages/reports
@@ -332,6 +338,24 @@ importers:
       '@stillwatch/schema':
         specifier: workspace:*
         version: link:../schema
+
+  packages/mcp-server:
+    dependencies:
+      '@stillwatch/facts':
+        specifier: workspace:*
+        version: link:../facts
+      '@stillwatch/reports':
+        specifier: workspace:*
+        version: link:../reports
+      '@stillwatch/rules':
+        specifier: workspace:*
+        version: link:../rules
+      '@stillwatch/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@stillwatch/storage':
+        specifier: workspace:*
+        version: link:../storage
 
   packages/redaction:
     dependencies:

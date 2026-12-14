@@ -11,6 +11,7 @@
  *   report <session-id|latest> [--out <file>]
  *   delete-data (--session <id> | --older-than <days> | --all) [--yes]
  *   verify [--session <id>]
+ *   mcp [--project <dir> | --all-projects]
  *   lab [--benchmark] [--scenario <id>...] [--json] [--keep]
  *   help, --help, -h, --version, -v
  *
@@ -21,6 +22,7 @@ import { installCommand, uninstallCommand } from './commands/install';
 import { collectorCommand, openCommand, startCommand, stopCommand } from './commands/collector';
 import { deleteDataCommand, reportCommand, sessionsCommand, verifyCommand } from './commands/data';
 import { labCommand } from './commands/lab';
+import { mcpCommand } from './commands/mcp';
 import { statusCommand } from './commands/status';
 import { defaultDeps, type CliDeps } from './deps';
 import { commandHelp, globalHelp } from './help';
@@ -44,6 +46,7 @@ const COMMANDS: Record<string, Command> = {
   report: reportCommand,
   'delete-data': deleteDataCommand,
   verify: verifyCommand,
+  mcp: mcpCommand,
   lab: labCommand,
 };
 

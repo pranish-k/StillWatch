@@ -97,6 +97,20 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
     details: ['--session <id>   Verify one session (default: all)'],
     examples: ['stillwatch verify', 'stillwatch verify --session latest'],
   },
+  mcp: {
+    usage: 'stillwatch mcp [--project <dir> | --all-projects]',
+    summary: 'Serve recorded sessions to an MCP client, read-only, over standard input and output.',
+    details: [
+      '--project <dir>   Serve the sessions of this project (default: the current project)',
+      '--all-projects    Serve the sessions of every project',
+      'Your MCP client starts this command; you do not run it yourself.',
+      'What the tools return goes to the model your client uses.',
+    ],
+    examples: [
+      'claude mcp add --scope user stillwatch -- stillwatch mcp',
+      'claude mcp add --scope user stillwatch -- stillwatch mcp --all-projects',
+    ],
+  },
   lab: {
     usage: 'stillwatch lab [--benchmark] [--scenario <id>]... [--json] [--keep]',
     summary: 'Run the attack lab in temporary directories and print a scorecard.',

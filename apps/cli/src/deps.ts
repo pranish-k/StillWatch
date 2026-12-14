@@ -6,10 +6,13 @@
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline/promises';
+import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import * as collector from '@stillwatch/collector';
+import { findRepoRoot } from '@stillwatch/git-tracker';
 import * as installer from '@stillwatch/installer';
 import * as lab from '@stillwatch/lab';
+import * as mcpServer from '@stillwatch/mcp-server';
 import * as reports from '@stillwatch/reports';
 import * as storage from '@stillwatch/storage';
 
@@ -43,7 +46,11 @@ export type InstallerApi = Pick<
   | 'checkHookInstall'
 >;
 
-export type StorageApi = Pick<typeof storage, 'openStore' | 'installSqliteWarningFilter'>;
+export type StorageApi = Pick<
+  typeof storage,
+  'openStore' | 'installSqliteWarningFilter' | 'projectIdFor'
+>;
+export type McpServerApi = Pick<typeof mcpServer, 'createMcpServer' | 'serveStdio'>;
 export type ReportsApi = Pick<typeof reports, 'buildSessionReport' | 'renderMarkdownReport'>;
 export type LabApi = Pick<
   typeof lab,
@@ -61,6 +68,8 @@ export type CliDeps = {
   stdout: Output;
   stderr: Output;
   stdinIsTTY: boolean;
+  /** The raw streams, for the MCP transport. */
+  stdio: { input: Readable; output: Writable };
   /** Asks a question on the terminal and returns the answer. */
   prompt(question: string): Promise<string>;
   env: Record<string, string | undefined>;
@@ -79,6 +88,9 @@ export type CliDeps = {
   storage: StorageApi;
   reports: ReportsApi;
   lab: LabApi;
+  mcpServer: McpServerApi;
+  /** Repository root containing a directory, or null. */
+  findRepoRoot: typeof findRepoRoot;
   /** Opens a URL in the default browser. */
   openUrl(url: string): Promise<void>;
   /** Resolves with the signal name on SIGTERM or SIGINT. */
@@ -135,6 +147,7 @@ export function defaultDeps(): CliDeps {
     stdout: processOutput(process.stdout),
     stderr: processOutput(process.stderr),
     stdinIsTTY: process.stdin.isTTY,
+    stdio: { input: process.stdin, output: process.stdout },
     prompt: promptOnTerminal,
     env: process.env,
     cwd: process.cwd(),
@@ -152,6 +165,8 @@ export function defaultDeps(): CliDeps {
     storage,
     reports,
     lab,
+    mcpServer,
+    findRepoRoot,
     openUrl: (url) => openUrlWith(process.platform, url),
     waitForShutdown: waitForSignal,
   };

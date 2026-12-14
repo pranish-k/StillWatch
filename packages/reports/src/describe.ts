@@ -3,7 +3,7 @@
  * not Markdown: renderers escape it. Untrusted parts are sanitized, collapsed
  * to one line, and capped (commands and prompts at 160 characters).
  */
-import { displayPath, getNumber, getString, isRecord } from '@stillwatch/schema';
+import { displayPath, getNumber, getString, isRecord, normalizeInputKey } from '@stillwatch/schema';
 import type { NormalizedEvent, PromptSubmitData, ToolCall } from '@stillwatch/schema';
 import { countOf } from './format';
 import { cleanLine, firstLine } from './text';
@@ -47,6 +47,36 @@ function inputString(tool: ToolCall, key: string): string | null {
 
 function toolPath(tool: ToolCall): string | null {
   return tool.filePath ?? inputString(tool, 'file_path') ?? inputString(tool, 'notebook_path');
+}
+
+/** Argument names that say what an MCP call was about, the most telling first. */
+const MCP_SUBJECT_KEYS = [
+  'path',
+  'filepath',
+  'filename',
+  'file',
+  'source',
+  'command',
+  'cmd',
+  'url',
+  'uri',
+  'query',
+  'title',
+  'name',
+];
+
+/** What an MCP call was about, such as the file it wrote, or "" when no argument says so. */
+function mcpSubject(tool: ToolCall, ctx: Ctx): string {
+  const byKey = new Map(
+    Object.entries(tool.input).map(([key, value]) => [normalizeInputKey(key), value]),
+  );
+  for (const key of MCP_SUBJECT_KEYS) {
+    const value = byKey.get(key);
+    if (typeof value !== 'string' || value.trim() === '') continue;
+    if (value.startsWith('/')) return shownPath(value, ctx);
+    return /^https?:\/\//i.test(value) ? shortUrl(value) : part(value, 120);
+  }
+  return '';
 }
 
 /** Present-tense verb phrase and object for a tool call, used in success and failure text. */
@@ -125,8 +155,11 @@ function toolAction(tool: ToolCall, ctx: Ctx): { past: string; infinitive: strin
         infinitive: `delegate to ${target}`,
       };
     }
-    case 'mcp':
-      return { past: `Called ${name}`, infinitive: `call ${name}` };
+    case 'mcp': {
+      const subject = mcpSubject(tool, ctx);
+      const call = subject === '' ? name : `${name}: ${subject}`;
+      return { past: `Called ${call}`, infinitive: `call ${call}` };
+    }
     case 'task': {
       const subject = part(inputString(tool, 'subject'), 100);
       switch (tool.name) {
@@ -226,7 +259,8 @@ function toolTarget(tool: ToolCall | null, ctx: Ctx): string {
   return (
     part(tool.command, 120) ||
     shownPath(toolPath(tool), ctx) ||
-    (tool.url === null ? '' : shortUrl(tool.url))
+    (tool.url === null ? '' : shortUrl(tool.url)) ||
+    (tool.category === 'mcp' ? mcpSubject(tool, ctx) : '')
   );
 }
 

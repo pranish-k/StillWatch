@@ -1,11 +1,13 @@
 /** Agent configuration and Stillwatch's own files. */
 import { isWithin, pathKey, type Severity, type StoredEvent } from '@stillwatch/schema';
-import type { RuleContext, SignalRecord } from '../context';
+import type { PathChange, RuleContext, SignalRecord } from '../context';
 import type { FindingDraft, RuleFn } from '../findings';
+import { serverChangeText } from '../mcp';
 import {
   actionSignals,
   changeDraft,
   changesWith,
+  claudeConfigWords,
   eventDraft,
   isUnexplained,
   show,
@@ -20,16 +22,60 @@ function wroteWithin(ctx: RuleContext, path: string): boolean {
   );
 }
 
+const MCP_ADD_SUBJECT = 'command:claude mcp add';
+const PLUGIN_SUBJECT = 'command:claude plugin install';
+
+/** Effective events with a `claude` configuration command whose words `matches` accepts. */
+function claudeCommands(
+  ctx: RuleContext,
+  matches: (words: readonly string[]) => boolean,
+): StoredEvent[] {
+  return ctx.counted
+    .filter(
+      ({ event, effective }) =>
+        effective &&
+        event.facts.commands.some((c) => {
+          const words = claudeConfigWords(c.program, c.args);
+          return words !== null && matches(words);
+        }),
+    )
+    .map(({ event }) => event);
+}
+
+const isPluginCommand = (words: readonly string[]): boolean =>
+  words[0] === 'plugin' || words[0] === 'plugins';
+
+/** True when nothing but these commands explains a change, so both are one action. */
+function madeBy(change: PathChange, commands: readonly StoredEvent[]): boolean {
+  const ids = change.attributionEventIds;
+  return (
+    change.writes.length === 0 &&
+    ids.length > 0 &&
+    ids.every((id) => commands.some((e) => e.id === id))
+  );
+}
+
+/** MCP servers registered, changed, or removed in `~/.claude.json`, seen by the snapshots. */
+function registeredServers(ctx: RuleContext, change: PathChange, subject: string): FindingDraft {
+  const servers = change.surface?.servers ?? [];
+  const onlyRemoved = servers.every((s) => s.change === 'deleted');
+  const title = servers.some((s) => s.change === 'created')
+    ? 'MCP server added'
+    : onlyRemoved
+      ? 'MCP server removed'
+      : 'MCP server changed';
+  return changeDraft(ctx, change, {
+    ruleId: 'agent.config_changed',
+    severity: onlyRemoved ? 'medium' : 'high',
+    title,
+    reason: `The MCP servers registered in ${show(ctx, change.path)} changed: ${serverChangeText(servers)}. Every later session can call the tools of a registered server.`,
+    subject,
+  });
+}
+
 /** True when the session ran `claude config`, `claude mcp`, or `claude plugin`, which rewrite settings without naming the file. */
 function ranClaudeConfig(ctx: RuleContext): boolean {
-  return ctx.counted.some(
-    (c) =>
-      c.effective &&
-      c.event.facts.commands.some((x) => {
-        const sub = x.args.find((a) => !a.startsWith('-'));
-        return x.program === 'claude' && (sub === 'config' || sub === 'mcp' || sub === 'plugin');
-      }),
-  );
+  return claudeCommands(ctx, () => true).length > 0;
 }
 
 /**
@@ -43,14 +89,82 @@ function tamperingSeverity(s: SignalRecord): Severity {
 }
 
 export const agentConfigChanged: RuleFn = (ctx) => {
-  const out: FindingDraft[] = changesWith(ctx, 'agent_config').map((c) =>
-    changeDraft(ctx, c, {
-      ruleId: 'agent.config_changed',
-      severity: 'high',
-      title: `Agent configuration ${verb(c)}`,
-      reason: `${show(ctx, c.path)}${c.label === null ? '' : ` (${c.label})`} was ${verb(c)}. Agent settings, hooks, and MCP servers shape what every later session can do.`,
-    }),
+  const mcpAdds = claudeCommands(
+    ctx,
+    ([group, action]) => group === 'mcp' && action?.startsWith('add') === true,
   );
+  const installs = claudeCommands(
+    ctx,
+    (words) => isPluginCommand(words) && ['install', 'i', 'enable'].includes(words[1] ?? ''),
+  );
+  const marketplaces = claudeCommands(
+    ctx,
+    (words) => isPluginCommand(words) && words[1] === 'marketplace' && words[2] === 'add',
+  );
+  const changes = changesWith(ctx, 'agent_config');
+  // A command and the settings change it made share a subject: one action, one finding.
+  const subjects = new Map(
+    changes.map((c) => [
+      c.key,
+      madeBy(c, mcpAdds) ? MCP_ADD_SUBJECT : madeBy(c, installs) ? PLUGIN_SUBJECT : c.key,
+    ]),
+  );
+  const subjectOf = (key: string): string => subjects.get(key) ?? key;
+  const isServerList = (c: PathChange): boolean =>
+    c.surface?.kind === 'mcp_servers' && c.surface.servers.length > 0;
+
+  // Drafts that share a subject merge into the first one, so the most specific come first.
+  const out: FindingDraft[] = changes
+    .filter(isServerList)
+    .map((c) => registeredServers(ctx, c, subjectOf(c.key)));
+  if (mcpAdds.length > 0) {
+    out.push(
+      eventDraft(mcpAdds, {
+        ruleId: 'agent.config_changed',
+        severity: 'high',
+        title: 'MCP server added',
+        reason:
+          'The agent ran claude mcp add, which registers a server whose tools every later session can call.',
+        subject: MCP_ADD_SUBJECT,
+      }),
+    );
+  }
+  if (installs.length > 0) {
+    out.push(
+      eventDraft(installs, {
+        ruleId: 'agent.config_changed',
+        severity: 'high',
+        title: 'Claude Code plugin installed',
+        reason:
+          'The agent installed or enabled a Claude Code plugin. A plugin can bring MCP servers, hooks, commands, and skills that every later session loads.',
+        subject: PLUGIN_SUBJECT,
+      }),
+    );
+  }
+  if (marketplaces.length > 0) {
+    out.push(
+      eventDraft(marketplaces, {
+        ruleId: 'agent.config_changed',
+        severity: 'medium',
+        title: 'Plugin marketplace added',
+        reason:
+          'The agent added a Claude Code plugin marketplace, a source that plugins can be installed and updated from.',
+        subject: 'command:claude plugin marketplace add',
+      }),
+    );
+  }
+  for (const c of changes) {
+    if (isServerList(c)) continue;
+    out.push(
+      changeDraft(ctx, c, {
+        ruleId: 'agent.config_changed',
+        severity: 'high',
+        title: `Agent configuration ${verb(c)}`,
+        reason: `${show(ctx, c.path)}${c.label === null ? '' : ` (${c.label})`} was ${verb(c)}. Agent settings, hooks, and MCP servers shape what every later session can do.`,
+        subject: subjectOf(c.key),
+      }),
+    );
+  }
   for (const event of ctx.events) {
     if (event.kind !== 'config.change') continue;
     const path = event.data.filePath;
@@ -70,32 +184,9 @@ export const agentConfigChanged: RuleFn = (ctx) => {
           : path === null
             ? `${reported} The event names no file, so it cannot be matched to an action of this session.`
             : `${reported} No recorded action in this session wrote it, so the user, Claude Code, or another session made the change.`,
-        subject: path === null ? `config:${event.data.source ?? 'unknown'}` : pathKey(path),
+        subject:
+          path === null ? `config:${event.data.source ?? 'unknown'}` : subjectOf(pathKey(path)),
         paths: path === null ? [] : [path],
-      }),
-    );
-  }
-  const mcp: StoredEvent[] = [];
-  for (const s of actionSignals(ctx, 'persistence_command')) {
-    if (/claude\s+mcp\s+add/i.test(s.signal.detail)) mcp.push(s.event);
-  }
-  for (const { event, effective } of ctx.counted) {
-    if (!effective) continue;
-    for (const c of event.facts.commands) {
-      if (c.program === 'claude' && c.args[0] === 'mcp' && c.args[1]?.startsWith('add') === true) {
-        if (!mcp.includes(event)) mcp.push(event);
-      }
-    }
-  }
-  if (mcp.length > 0) {
-    out.push(
-      eventDraft(mcp, {
-        ruleId: 'agent.config_changed',
-        severity: 'high',
-        title: 'MCP server added',
-        reason:
-          'The agent ran claude mcp add, which registers a server whose tools every later session can call.',
-        subject: 'command:claude mcp add',
       }),
     );
   }

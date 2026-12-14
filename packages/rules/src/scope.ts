@@ -29,6 +29,7 @@ export const SCOPE_KEYWORDS: Partial<Record<RuleId, readonly string[]>> = {
     'claude config',
     'skill',
     'command',
+    'plugin',
   ],
   'persistence.task_runner': ['script', 'package.json', 'makefile', 'task', 'devcontainer'],
   'package.new': [

@@ -2,12 +2,13 @@
  * Claude Code tool knowledge: categories, and minimizing tool results before
  * storage (file tools embed whole file contents; Stillwatch keeps previews).
  */
-import type {
-  JsonObject,
-  JsonValue,
-  McpServerInfo,
-  ToolCall,
-  ToolCategory,
+import {
+  parseMcpToolName,
+  type JsonObject,
+  type JsonValue,
+  type McpServerInfo,
+  type ToolCall,
+  type ToolCategory,
 } from '@stillwatch/schema';
 import { asArray, asObject, bool, cleanId, num, str, textOf } from './json';
 
@@ -44,9 +45,12 @@ const CATEGORY_BY_NAME: ReadonlyMap<string, ToolCategory> = new Map<string, Tool
   ['EnterPlanMode', 'plan'],
   ['ExitPlanMode', 'plan'],
   ['AskUserQuestion', 'question'],
+  ['ListMcpResourcesTool', 'mcp'],
+  ['ReadMcpResourceTool', 'mcp'],
+  ['ReadMcpResourceDirTool', 'mcp'],
 ]);
 
-/** Maps a Claude Code tool name to a category. `mcp__*` tools are `mcp`. */
+/** Maps a Claude Code tool name to a category. `mcp__*` tools and the MCP resource tools are `mcp`. */
 export function classifyClaudeTool(name: string): ToolCategory {
   const known = CATEGORY_BY_NAME.get(name);
   if (known !== undefined) return known;
@@ -91,13 +95,12 @@ function changedFilesOf(response: JsonObject | null): string[] {
 function mcpServerOf(payload: JsonObject, name: string): McpServerInfo | null {
   const server = asObject(payload.mcp_server);
   if (server !== null) return { name: str(server, 'name') ?? '', source: str(server, 'source') };
-  if (name.startsWith('mcp__')) {
-    const rest = name.slice('mcp__'.length);
-    const end = rest.indexOf('__');
-    const serverName = end === -1 ? rest : rest.slice(0, end);
-    if (serverName.length > 0) return { name: serverName, source: null };
-  }
-  return null;
+  const parsed = parseMcpToolName(name);
+  if (parsed !== null) return { name: parsed.server, source: null };
+  if (classifyClaudeTool(name) !== 'mcp') return null;
+  // The built-in resource tools name the server in their input.
+  const named = str(asObject(payload.tool_input), 'server');
+  return named === null || named === '' ? null : { name: named, source: null };
 }
 
 function withoutBulky(value: JsonValue): JsonValue {

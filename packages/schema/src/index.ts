@@ -4,6 +4,7 @@ export * from './ids';
 export * from './constants';
 export * from './events';
 export * from './facts';
+export * from './mcp';
 export * from './redaction';
 export * from './paths';
 export * from './findings';

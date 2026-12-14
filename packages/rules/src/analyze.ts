@@ -87,6 +87,7 @@ export function analyzeWith(input: AnalysisInput, classify: Classify): AnalysisR
     artifacts: ctx.artifacts,
     links: buildLinks(ctx, noteLoads(ctx)),
     domains: ctx.domains,
+    mcpServers: ctx.mcpServers,
     gaps,
     unfinished: buildUnfinished(ctx),
     sensitiveAccess: sensitiveAccess(ctx),

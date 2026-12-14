@@ -64,6 +64,24 @@ export function commandTextOf(change: PathChange): string | null {
  */
 const GIT_HISTORY = new Set(['pull', 'merge', 'rebase', 'am', 'cherry-pick']);
 
+/** Claude Code subcommands that change its own configuration. */
+const CLAUDE_CONFIG_GROUPS = new Set(['mcp', 'config', 'plugin', 'plugins']);
+
+/**
+ * The words of a `claude` command that changes or shows its configuration, such
+ * as `['mcp', 'add', 'docs']`, without options. Null for any other command,
+ * including `claude "some prompt"`.
+ */
+export function claudeConfigWords(program: string, args: readonly string[]): string[] | null {
+  if (program !== 'claude') return null;
+  for (const [i, arg] of args.entries()) {
+    if (CLAUDE_CONFIG_GROUPS.has(arg)) return args.slice(i).filter((a) => !a.startsWith('-'));
+    // Global options and their values may come first: `claude --model opus mcp add`.
+    if (!arg.startsWith('-') && args[i - 1]?.startsWith('-') !== true) return null;
+  }
+  return null;
+}
+
 /** True for a git command that brings other commits into the working tree (pull, merge, rebase). */
 export function isGitHistoryCommand(program: string, args: readonly string[]): boolean {
   if (program !== 'git') return false;

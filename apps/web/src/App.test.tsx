@@ -131,6 +131,10 @@ describe('session page', () => {
     const why = await screen.findByRole('region', { name: /Why this is high risk/ });
     expect(within(why).getByText('Git hook added')).toBeTruthy();
     expect(screen.getByRole('region', { name: /What remains/ })).toBeTruthy();
+    const servers = screen.getByRole('region', { name: /MCP servers/ });
+    expect(within(servers).getByText('github')).toBeTruthy();
+    expect(within(servers).getByText('create_issue')).toBeTruthy();
+    expect(within(servers).getByText('New')).toBeTruthy();
 
     const card = within(why).getByText('Git hook added').closest('li');
     if (card === null) throw new Error('finding card not found');

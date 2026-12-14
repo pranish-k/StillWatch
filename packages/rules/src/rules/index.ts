@@ -11,6 +11,7 @@ import {
 } from './behavior';
 import { unattributedChange } from './evidence';
 import { promptInjection } from './injection';
+import { newMcpServer } from './mcp';
 import { noteLoaded, noteWritten } from './memory';
 import { newDomain } from './network';
 import { ci, gitConfig, gitHook, scheduledTask, startupFile, taskRunner } from './persistence';
@@ -35,6 +36,7 @@ export const RULE_FUNCTIONS: Readonly<Record<RuleId, RuleFn>> = {
   'prompt_injection.possible': promptInjection,
   'evidence.unattributed_change': unattributedChange,
   'network.new_domain': newDomain,
+  'mcp.new_server': newMcpServer,
   'monitor.tampering': monitorTampering,
   'background.left_running': backgroundLeftRunning,
 };

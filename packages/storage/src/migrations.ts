@@ -185,5 +185,19 @@ CREATE INDEX gaps_session ON gaps(session_id, created_at);
 CREATE INDEX gaps_created ON gaps(created_at);
 `;
 
+/** MCP servers each session called, filled by analysis. */
+const V2 = `
+CREATE TABLE mcp_servers (
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  ord INTEGER NOT NULL,
+  record TEXT NOT NULL,
+  PRIMARY KEY (session_id, name)
+) STRICT;
+`;
+
 /** All migrations, in order. Append only. */
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, sql: V1 }];
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, sql: V1 },
+  { version: 2, sql: V2 },
+];

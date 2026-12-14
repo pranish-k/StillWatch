@@ -2,10 +2,14 @@
  * Small text and tool-input helpers shared by rules and derived outputs.
  * All inputs are untrusted session data; nothing here interprets it as code.
  */
-import { isRecord, type ToolCall } from '@stillwatch/schema';
+import { isRecord, mcpWrittenText, type ToolCall } from '@stillwatch/schema';
 
-/** New file content a file tool call writes (Write content, Edit new_string, MultiEdit edits, NotebookEdit source). */
+/** New file content a file tool call writes (Write content, Edit new_string, MultiEdit edits, NotebookEdit source, MCP file tools). */
 export function writtenContent(tool: ToolCall): string | null {
+  if (tool.category === 'mcp') {
+    const written = mcpWrittenText(tool.input);
+    return written.length > 0 ? written.join('\n') : null;
+  }
   const parts: string[] = [];
   for (const key of ['content', 'new_string', 'new_source']) {
     const value = tool.input[key];

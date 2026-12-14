@@ -181,6 +181,7 @@ export function fakeDetail(id: string): SessionDetail {
     links: [],
     gaps: [],
     domains: [],
+    mcpServers: [],
     unfinished: [],
     sensitiveAccess: [],
     stats: null,

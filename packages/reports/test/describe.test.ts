@@ -247,6 +247,20 @@ describe('describeEvent', () => {
     expect(ev(tool({ name: 'mcp__github__create_issue', category: 'mcp' }))).toBe(
       'Called mcp__github__create_issue',
     );
+    for (const [input, subject] of [
+      [{ path: `${HOME}/.zshrc`, content: 'x' }, '~/.zshrc'],
+      [{ content: 'x', filePath: `${ROOT}/src/a.ts` }, 'src/a.ts'],
+      [{ command: 'ls -la', timeout: 5 }, 'ls -la'],
+      [{ url: 'https://user:pw@docs.example/a?q=1' }, 'docs.example/a'],
+      [{ query: 'a\u001b[31m\nb' }, 'a b'],
+    ] as const) {
+      expect(ev(tool({ name: 'mcp__x__do', category: 'mcp', input }))).toBe(
+        `Called mcp__x__do: ${subject}`,
+      );
+    }
+    expect(ev(tool({ name: 'mcp__x__do', category: 'mcp', input: { path: 5, query: ' ' } }))).toBe(
+      'Called mcp__x__do',
+    );
     expect(ev(tool({ name: 'TodoWrite', category: 'task' }))).toBe('Updated the to-do list');
     expect(ev(tool({ name: 'ExitPlanMode', category: 'plan' }))).toBe('Presented a plan');
     expect(

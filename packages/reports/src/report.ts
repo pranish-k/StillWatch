@@ -36,6 +36,7 @@ export const REPORT_LIMITS: readonly string[] = Object.freeze([
   'Network evidence is partial: only domains named in tool calls and commands are listed, not the traffic itself.',
   'Stillwatch sees tool calls and the files they changed, not everything a script or program did internally.',
   'Activity before install, while hooks were off, or while Stillwatch was not running to take snapshots may be missing; capture gaps list what is known to be missing.',
+  'For MCP servers, Stillwatch sees the calls and their results, not what a server did elsewhere or whom it contacted.',
   'Only Claude Code sessions are recorded in Phase 1; other agents and tools on this computer are not.',
 ]);
 
@@ -149,6 +150,20 @@ export function buildSessionReport(
     }))
     .sort((a, b) => Number(b.isNew) - Number(a.isNew) || compareStrings(a.domain, b.domain));
 
+  const mcpServers = detail.mcpServers
+    .map((server) => ({
+      name: cleanLine(server.name, 100),
+      source: server.source === null ? null : cleanLine(server.source, 40) || null,
+      isNew: server.isNew,
+      calls: server.calls,
+      failures: server.failures,
+      tools: server.tools.map((t) => ({ name: cleanLine(t.name, 120), calls: t.calls })),
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.isNew) - Number(a.isNew) || b.calls - a.calls || compareStrings(a.name, b.name),
+    );
+
   const kindOrder = (kind: (typeof ARTIFACT_KINDS)[number]): number => ARTIFACT_KINDS.indexOf(kind);
   const whatRemains: ReportRemains[] = detail.artifacts
     .map((artifact) => ({
@@ -259,6 +274,7 @@ export function buildSessionReport(
     sensitiveAccess,
     network,
     networkNote: NETWORK_NOTE,
+    mcpServers,
     whatRemains,
     unfinished,
     related,

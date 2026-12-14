@@ -33,6 +33,8 @@ const CAP = {
   files: 200,
   access: 100,
   network: 100,
+  servers: 50,
+  serverTools: 8,
   remains: 100,
   unfinished: 50,
   related: 50,
@@ -190,6 +192,22 @@ export function renderMarkdownReport(report: SessionReport): string {
       mdText(report.networkNote, 400),
     ]);
   }
+
+  section(
+    'MCP servers',
+    capped(report.mcpServers, CAP.servers, 'server', (server) => {
+      const details = [countOf(server.calls, 'call')];
+      if (server.isNew) details.unshift('new');
+      if (server.failures > 0) details.push(`${formatCount(server.failures)} failed`);
+      if (server.source !== null) details.push(`${mdText(server.source, 40)} scope`);
+      const tools = server.tools
+        .slice(0, CAP.serverTools)
+        .map((t) => `${mdCode(t.name)}${t.calls > 1 ? ` x${formatCount(t.calls)}` : ''}`);
+      const rest = server.tools.length - CAP.serverTools;
+      if (rest > 0) tools.push(`${formatCount(rest)} more`);
+      return [`- ${mdCode(server.name)} (${details.join(', ')}): ${joinList(tools)}`];
+    }),
+  );
 
   section(
     'What remains',

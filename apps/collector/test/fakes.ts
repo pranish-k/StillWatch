@@ -136,7 +136,7 @@ export class FakeStore implements Store {
     return out;
   }
   getPriorContext() {
-    return { knownDomains: [], noteWriters: {}, overlapping: [] };
+    return { knownDomains: [], knownMcpServers: [], noteWriters: {}, overlapping: [] };
   }
   getSession(id: string): SessionRecord | null {
     return this.sessions.get(id) ?? null;
@@ -273,6 +273,7 @@ export function emptyResult(): AnalysisResult {
     artifacts: [],
     links: [],
     domains: [],
+    mcpServers: [],
     gaps: [],
     unfinished: [],
     sensitiveAccess: [],

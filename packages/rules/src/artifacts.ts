@@ -10,10 +10,11 @@ import {
   type Artifact,
   type ArtifactKind,
 } from '@stillwatch/schema';
-import { writeChangeKind } from './attribution';
+import { changeKind } from './attribution';
 import { artifactKindOf } from './classes';
 import type { PathChange, RuleContext } from './context';
 import { stableId } from './ids';
+import { serverChangeText } from './mcp';
 import { firstLine, pushUnique } from './text';
 
 /** Deterministic artifact id from session, kind, and path. */
@@ -34,19 +35,9 @@ function overlayHash(input: AnalysisInput, change: PathChange): string | null {
 }
 
 function pathArtifact(input: AnalysisInput, change: PathChange, kind: ArtifactKind): Artifact {
-  let state: Artifact['change'];
-  if (change.surface !== null) state = change.surface.change;
-  else if (change.diff !== null) {
-    state =
-      change.diff.change === 'added'
-        ? 'created'
-        : change.diff.change === 'deleted'
-          ? 'deleted'
-          : 'modified';
-  } else {
-    const k = writeChangeKind(change);
-    state = k === 'added' ? 'created' : k === 'deleted' ? 'deleted' : 'modified';
-  }
+  const servers = change.surface?.servers ?? [];
+  const k = changeKind(change);
+  const state = k === 'added' ? 'created' : k === 'deleted' ? 'deleted' : 'modified';
   const snapshot = change.diff !== null || change.surface !== null;
   const eventIds: string[] = [];
   for (const w of change.writes) pushUnique(eventIds, w.event.id);
@@ -64,7 +55,7 @@ function pathArtifact(input: AnalysisInput, change: PathChange, kind: ArtifactKi
         ? 'tool'
         : 'shell',
     eventIds,
-    detail: change.label,
+    detail: servers.length > 0 ? `MCP servers: ${serverChangeText(servers)}` : change.label,
   };
 }
 

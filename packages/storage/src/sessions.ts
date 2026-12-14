@@ -10,6 +10,7 @@ import type {
   FileChange,
   Finding,
   GapSource,
+  McpServerRecord,
   RiskLevel,
   SensitiveAccess,
   SessionDetail,
@@ -292,6 +293,9 @@ export function getSessionDetail(conn: Connection, id: string): SessionDetail | 
   const domains = conn
     .all('SELECT record FROM domains WHERE session_id = ? ORDER BY ord', id)
     .map((r) => json<DomainRecord>(r, 'record'));
+  const mcpServers = conn
+    .all('SELECT record FROM mcp_servers WHERE session_id = ? ORDER BY ord', id)
+    .map((r) => json<McpServerRecord>(r, 'record'));
 
   const links: SessionLinkView[] = conn
     .all(
@@ -325,6 +329,7 @@ export function getSessionDetail(conn: Connection, id: string): SessionDetail | 
     links,
     gaps: getGaps(conn, id, null),
     domains,
+    mcpServers,
     unfinished: json<UnfinishedItem[]>(row, 'unfinished'),
     sensitiveAccess: json<SensitiveAccess[]>(row, 'sensitive_access'),
     stats: jsonOrNull<SessionStats>(row, 'stats'),

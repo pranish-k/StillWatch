@@ -189,7 +189,7 @@ function checkReadonlyVersion(conn: Connection, supported: number): void {
   if (found > supported) throw newerError(conn.path, found, supported);
   if (found < supported) {
     throw new Error(
-      `storage: database ${conn.path} has schema version ${found}, older than ${supported}; open it read-write once to migrate`,
+      `storage: database ${conn.path} has schema version ${found}, older than ${supported}; run "stillwatch stop" and then "stillwatch start" to upgrade it`,
     );
   }
 }

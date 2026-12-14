@@ -31,6 +31,7 @@ describe('openStore', () => {
         'agents',
         'artifacts',
         'domains',
+        'mcp_servers',
         'events',
         'file_changes',
         'findings',
@@ -56,6 +57,35 @@ describe('openStore', () => {
     const second = openStore({ path });
     expect(second.counts().events).toBe(1);
     second.close();
+  });
+
+  it('upgrades a version 1 database and keeps its sessions', () => {
+    const path = join(tempDir(), 'db.sqlite');
+    const old = openStore({ path });
+    const id = 'before-mcp';
+    old.insertEvents([
+      item(
+        ev(
+          'session.start',
+          { source: 'startup', model: null, sessionTitle: null },
+          { sessionId: id },
+        ),
+      ),
+    ]);
+    old.close();
+    // Take the file back to what version 1 left behind.
+    const raw = rawDb(path);
+    raw.exec('DROP TABLE mcp_servers');
+    raw.exec('PRAGMA user_version = 1');
+    raw.close();
+    // A reader cannot migrate, so it says what is wrong instead of failing on a missing table.
+    expect(() => openStore({ path, readonly: true })).toThrow(/older than/);
+    const upgraded = openStore({ path });
+    expect(upgraded.counts().events).toBe(1);
+    expect(upgraded.getSessionDetail(id)?.mcpServers).toEqual([]);
+    expect(upgraded.getPriorContext(id).knownMcpServers).toEqual([]);
+    upgraded.close();
+    openStore({ path, readonly: true }).close();
   });
 
   it('creates the database and its WAL files with mode 0600', () => {

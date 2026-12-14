@@ -66,12 +66,13 @@ import * as maintenance from './maintenance';
 import * as sessions from './sessions';
 import { installSqliteWarningFilter as installFilter } from './sqlite';
 
+export { projectIdFor } from './chain';
 export { InvalidCursorError } from './cursor';
 export { MAX_EVENT_PAGE } from './events';
 export { MAX_SESSION_PAGE } from './sessions';
 
 /** Current database schema version (PRAGMA user_version). */
-export const DB_SCHEMA_VERSION = 1;
+export const DB_SCHEMA_VERSION = 2;
 
 export type InsertEventInput = {
   /** Already redacted and truncated. */
@@ -126,7 +127,7 @@ export type Store = {
   getGaps(sessionId: string | null, options?: { excludeSource?: GapSource }): CaptureGap[];
 
   // Analysis
-  /** Replaces all derived rows for the session in one transaction (findings, file changes, artifacts, links where target = session, domains, analysis gaps, stats). */
+  /** Replaces all derived rows for the session in one transaction (findings, file changes, artifacts, links where target = session, domains, MCP servers, analysis gaps, stats). */
   saveAnalysis(sessionId: string, result: AnalysisResult, meta: AnalysisMeta): void;
   setSessionStatus(
     sessionId: string,

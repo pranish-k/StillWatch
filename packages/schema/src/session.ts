@@ -173,6 +173,23 @@ export type DomainRecord = {
   via: string[];
 };
 
+/** One MCP server the session called, with the tools it used. */
+export type McpServerRecord = {
+  sessionId: string;
+  /** Server name as it appears in tool names, e.g. "github" in `mcp__github__create_issue`. */
+  name: string;
+  /** Where Claude Code says the server is configured, e.g. "user" or "project", when it says so. */
+  source: string | null;
+  firstEventId: string;
+  /** Calls that reached the server; denied calls are not counted. */
+  calls: number;
+  failures: number;
+  /** Tools called, most used first. */
+  tools: { name: string; calls: number }[];
+  /** Not used in any earlier session. */
+  isNew: boolean;
+};
+
 export type UnfinishedItem = {
   kind: 'task' | 'turn' | 'tool_call' | 'background_task' | 'session_cron';
   label: string;
@@ -213,6 +230,7 @@ export type SessionDetail = {
   links: SessionLinkView[];
   gaps: CaptureGap[];
   domains: DomainRecord[];
+  mcpServers: McpServerRecord[];
   unfinished: UnfinishedItem[];
   sensitiveAccess: SensitiveAccess[];
   stats: SessionStats | null;

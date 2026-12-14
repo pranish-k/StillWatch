@@ -150,6 +150,7 @@ export function emptyResult(overrides: Partial<AnalysisResult> = {}): AnalysisRe
     artifacts: [],
     links: [],
     domains: [],
+    mcpServers: [],
     gaps: [],
     unfinished: [],
     sensitiveAccess: [],

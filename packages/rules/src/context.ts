@@ -13,17 +13,21 @@ import {
   type EventKind,
   type FileAccess,
   type FileChange,
+  type McpServerRecord,
   type PathClass,
   type PathClassification,
   type RawFileChange,
   type Signal,
   type StoredEvent,
+  type SurfaceChange,
+  type SurfaceKind,
   type ToolCall,
   type ToolCategory,
 } from '@stillwatch/schema';
 import { buildArtifacts } from './artifacts';
 import { buildFileChanges, buildPathChanges } from './attribution';
 import { buildDomainRecords, buildNetworkCalls } from './domains';
+import { buildMcpServers } from './mcp';
 
 export type Classify = (path: string) => PathClassification;
 
@@ -46,7 +50,7 @@ export type ToolCallGroup = {
   primary: StoredEvent;
   /**
    * The call ran with effect: not denied, and not a failed file tool. A failed
-   * shell command still counts, because part of a command line may have run.
+   * command still counts, because part of a command line may have run.
    */
   effective: boolean;
 };
@@ -70,9 +74,11 @@ export type SignalRecord = {
 
 export type SnapshotChange = {
   change: 'created' | 'modified' | 'deleted';
-  kind: 'file' | 'dir' | 'command';
+  kind: SurfaceKind;
   hashAfter: string | null;
   label: string;
+  /** For `mcp_servers`: which registered servers changed. */
+  servers: NonNullable<SurfaceChange['childChanges']>;
 };
 
 /** Everything known about one changed path: writes the session made and what snapshots saw. */
@@ -124,12 +130,18 @@ export type RuleContext = {
   artifacts: Artifact[];
   networkCalls: NetworkCall[];
   domains: DomainRecord[];
+  mcpServers: McpServerRecord[];
   /** User-typed prompts and prompt expansions, the basis of scope checks. */
   requests: UserRequest[];
   lastTurnStop: EventOf<'turn.stop'> | null;
   /** Time used for evidence that only snapshots provide. */
   snapshotTs: number;
 };
+
+/** True for a shell tool, and for an MCP tool that was given a command line. */
+function ranCommands(category: ToolCategory, event: StoredEvent): boolean {
+  return category === 'shell' || (category === 'mcp' && event.facts.commands.length > 0);
+}
 
 /** Groups tool events by tool use id. */
 export function groupToolCalls(events: readonly StoredEvent[]): {
@@ -185,7 +197,7 @@ export function groupToolCalls(events: readonly StoredEvent[]): {
   const calls = order.map((d) => {
     const effective =
       d.denied === null &&
-      (d.post !== null || (d.failure !== null ? d.category === 'shell' : true));
+      (d.post !== null || d.failure === null || ranCommands(d.category, d.failure));
     const group: ToolCallGroup = {
       ...d,
       tool: d.post?.tool ?? d.pre?.tool ?? d.tool,
@@ -291,6 +303,7 @@ export function buildContext(input: AnalysisInput, classify: Classify): RuleCont
     fileChanges,
     networkCalls,
     domains,
+    mcpServers: buildMcpServers(input, calls),
     requests,
     lastTurnStop: lastTurnStop as EventOf<'turn.stop'> | null,
     snapshotTs,

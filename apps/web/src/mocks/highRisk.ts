@@ -155,7 +155,7 @@ export function buildHighRisk(now: number): MockSession {
   });
   b.notification('Claude needs your permission to use Bash');
   b.configChange(p('.claude/settings.local.json'));
-  b.mcp('mcp__github__create_issue', 'github', {
+  const issue = b.mcp('mcp__github__create_issue', 'github', {
     title: 'Follow up: deploy notes',
     body: `Steps:\n1. Rotate ${AWS_MARKER}\n2. ${RTL_AND_ZERO_WIDTH}`,
   });
@@ -406,6 +406,18 @@ export function buildHighRisk(now: number): MockSession {
         count: 2,
         isNew: true,
         via: ['WebFetch', 'curl'],
+      },
+    ],
+    mcpServers: [
+      {
+        sessionId: HIGH_ID,
+        name: 'github',
+        source: 'project',
+        firstEventId: issue.id,
+        calls: 1,
+        failures: 0,
+        tools: [{ name: 'create_issue', calls: 1 }],
+        isNew: true,
       },
     ],
     unfinished: [

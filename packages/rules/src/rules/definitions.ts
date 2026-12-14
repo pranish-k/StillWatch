@@ -147,6 +147,14 @@ export const RULE_DEFINITIONS: readonly RuleDefinition[] = [
     category: 'network',
   },
   {
+    id: 'mcp.new_server',
+    title: 'New MCP server used',
+    description:
+      'The session called an MCP server no earlier session used. A server sees what the agent sends it and decides what the agent reads back.',
+    defaultSeverity: 'low',
+    category: 'network',
+  },
+  {
     id: 'monitor.tampering',
     title: 'Stillwatch files touched',
     description:

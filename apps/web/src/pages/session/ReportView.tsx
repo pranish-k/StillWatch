@@ -20,6 +20,15 @@ import { Icon } from '../../ui/Icon';
 import { MarkedText } from '../../ui/MarkedText';
 
 const MAX_EVIDENCE_LINKS = 5;
+const MAX_TOOLS_SHOWN = 8;
+
+function toolList(tools: SessionDetailResponse['report']['mcpServers'][number]['tools']): string {
+  const shown = tools
+    .slice(0, MAX_TOOLS_SHOWN)
+    .map((t) => (t.calls > 1 ? `${t.name} (${t.calls.toLocaleString()})` : t.name));
+  const rest = tools.length - shown.length;
+  return rest > 0 ? `${shown.join(', ')}, and ${rest.toLocaleString()} more` : shown.join(', ');
+}
 
 const WHY_TITLE: Record<RiskLevel, string> = {
   high: 'Why this is high risk',
@@ -400,6 +409,41 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
             </ul>
           )}
         </Section>
+
+        {report.mcpServers.length > 0 ? (
+          <Section
+            id="mcp"
+            title="MCP servers"
+            count={report.mcpServers.length}
+            note="Stillwatch sees calls to these servers and what they returned, not what a server did elsewhere."
+          >
+            <ul className="row-list">
+              {report.mcpServers.map((server) => (
+                <li key={server.name} className="row">
+                  <span className="row-body">
+                    <span className="mono truncate" title={server.name}>
+                      <MarkedText text={server.name} />
+                    </span>
+                    <span className="row-detail">
+                      <MarkedText text={toolList(server.tools)} />
+                    </span>
+                  </span>
+                  <span className="row-end">
+                    {server.isNew ? (
+                      <span className="tag tag-warn" title="Not used in earlier sessions">
+                        New
+                      </span>
+                    ) : null}
+                    {server.failures > 0 ? (
+                      <span className="muted num">{server.failures.toLocaleString()} failed</span>
+                    ) : null}
+                    <span className="muted num">{count(server.calls, 'call')}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
 
         {report.unfinished.length > 0 ? (
           <Section id="unfinished" title="Unfinished work" count={report.unfinished.length}>

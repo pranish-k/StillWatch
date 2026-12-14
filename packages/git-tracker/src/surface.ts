@@ -14,6 +14,7 @@ import {
 } from '@stillwatch/schema';
 import { DEFAULTS } from './constants';
 import { hashFileContent, sha256Hex } from './fs-hash';
+import { readMcpServers } from './mcp-servers';
 
 export type SurfaceLimits = { maxHashBytes: number; maxDirChildren: number };
 
@@ -140,6 +141,24 @@ async function snapshotPath(target: PathTarget, limits: SurfaceLimits): Promise<
   }
 }
 
+/** The MCP servers registered in a Claude Code state file. It exists when at least one is. */
+async function snapshotMcpServers(
+  target: PathTarget,
+  limits: SurfaceLimits,
+): Promise<SurfaceEntry> {
+  const entry = emptyEntry(target);
+  try {
+    const { servers, hash } = await readMcpServers(target.path);
+    const names = Object.entries(servers);
+    if (names.length === 0) return entry;
+    const children = Object.fromEntries(names.slice(0, Math.max(0, limits.maxDirChildren)));
+    return { ...entry, exists: true, hash, children };
+  } catch (error) {
+    if (MISSING_CODES.has(errorCode(error) ?? '')) return entry;
+    return { ...entry, error: errorText(error) };
+  }
+}
+
 /** Runs a fixed argv without a shell and hashes its standard output. */
 function snapshotCommand(spec: SurfaceSpec): Promise<SurfaceEntry> {
   const entry = emptyEntry({
@@ -227,7 +246,11 @@ export async function snapshotSurface(
         class: spec.class,
         label: spec.label,
       };
-      jobs.push(() => snapshotPath(target, limits));
+      jobs.push(() =>
+        spec.kind === 'mcp_servers'
+          ? snapshotMcpServers(target, limits)
+          : snapshotPath(target, limits),
+      );
     }
   }
   for (const target of repoTargets) {

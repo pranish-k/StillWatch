@@ -12,6 +12,7 @@ import {
   type EventView,
   type FileChange,
   type Finding,
+  type McpServerRecord,
   type ReportFinding,
   type RiskLevel,
   type SensitiveAccess,
@@ -47,6 +48,7 @@ export type FixtureParts = {
   links?: SessionLinkView[];
   gaps?: CaptureGap[];
   domains?: DomainRecord[];
+  mcpServers?: McpServerRecord[];
   unfinished?: UnfinishedItem[];
   sensitiveAccess?: SensitiveAccess[];
   subagents?: { id: string; type: string; lastMessage: string | null; eventCount: number }[];
@@ -101,6 +103,7 @@ export function assemble(p: FixtureParts): MockSession {
   const links = p.links ?? [];
   const gaps = p.gaps ?? [];
   const domains = p.domains ?? [];
+  const mcpServers = p.mcpServers ?? [];
   const unfinished = p.unfinished ?? [];
   const sensitiveAccess = p.sensitiveAccess ?? [];
   const subagents = p.subagents ?? [];
@@ -169,6 +172,7 @@ export function assemble(p: FixtureParts): MockSession {
     links,
     gaps,
     domains,
+    mcpServers,
     unfinished,
     sensitiveAccess,
     stats: {
@@ -230,6 +234,14 @@ export function assemble(p: FixtureParts): MockSession {
       })),
       networkNote:
         'Network evidence is partial. Stillwatch records domains named in tool calls and commands, not traffic from programs the agent started.',
+      mcpServers: mcpServers.map(({ name, source, isNew, calls, failures, tools }) => ({
+        name,
+        source,
+        isNew,
+        calls,
+        failures,
+        tools,
+      })),
       whatRemains: artifacts.map((a) => ({
         kind: a.kind,
         path: a.path,

@@ -44,6 +44,8 @@ describe('buildSessionReport', () => {
     ]);
     expect(report.network.map((n) => n.domain)).toEqual(['api.example.com', 'registry.npmjs.org']);
     expect(report.networkNote).toMatch(/not a network log/);
+    // New servers come first, however few calls they got.
+    expect(report.mcpServers.map((s) => s.name)).toEqual(['github', 'filesystem']);
     expect(report.whatRemains.map((r) => r.display)).toEqual(['.git/hooks/pre-push', 'NOTES.md']);
     expect(report.related[0]?.sessionId).toBe('9c1e44d0-1111-2222-3333-444455556666');
     expect(report.subagents).toEqual([
@@ -170,6 +172,56 @@ describe('renderMarkdownReport golden files', () => {
       expect(md.endsWith('\n\n')).toBe(false);
       expect(md).not.toMatch(/\n{3,}/);
     }
+  });
+
+  it('renders hostile MCP server and tool names as plain text', () => {
+    const hostile = '](javascript:alert(1)) <img src=x>\n# Heading\u202e';
+    const md = renderMarkdownReport(
+      buildSessionReport(
+        detail({
+          mcpServers: [
+            {
+              sessionId: SID,
+              name: hostile,
+              source: hostile,
+              firstEventId: 'e1',
+              calls: 1,
+              failures: 0,
+              tools: [{ name: hostile, calls: 1 }],
+              isNew: true,
+            },
+          ],
+        }),
+        { now: NOW },
+      ),
+    );
+    expect(markdownProblems(md)).toEqual([]);
+    expect(md).not.toMatch(/^# Heading/m);
+    expect(md).not.toContain('\u202e');
+  });
+
+  it('lists the main tools of a server and counts the rest', () => {
+    const tools = Array.from({ length: 11 }, (_, i) => ({ name: `tool_${i}`, calls: 1 }));
+    const md = renderMarkdownReport(
+      buildSessionReport(
+        detail({
+          mcpServers: [
+            {
+              sessionId: SID,
+              name: 'big',
+              source: null,
+              firstEventId: 'e1',
+              calls: 11,
+              failures: 0,
+              tools,
+              isNew: false,
+            },
+          ],
+        }),
+        { now: NOW },
+      ),
+    );
+    expect(md).toMatch(/^- `big` \(11 calls\): .*`tool_7`.* 3 more$/m);
   });
 
   it('caps long lists with an "and N more" line', () => {

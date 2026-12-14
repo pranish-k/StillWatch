@@ -5,11 +5,13 @@
 import { extractFacts } from '@stillwatch/facts';
 import {
   emptyFacts,
+  parseMcpToolName,
   type AnalysisInput,
   type EventFacts,
   type EventKind,
   type FileAccess,
   type PathClass,
+  type PriorContext,
   type RawFileChange,
   type SessionSnapshot,
   type SnapshotDiff,
@@ -145,7 +147,7 @@ export class SessionBuilder {
       error: null,
       isInterrupt: null,
       durationMs: null,
-      mcpServer: null,
+      mcpServer: mcpServerOf(name),
       filePath: spec.filePath ?? null,
       url: spec.url ?? null,
       command: spec.command ?? null,
@@ -203,9 +205,23 @@ export class SessionBuilder {
     });
   }
 
+  /** An MCP tool call that the server answers with "ok". */
+  mcp(name: string, input: ToolCall['input'], extra: Omit<ToolSpec, 'input'> = {}): StoredEvent[] {
+    return this.tool(name, 'mcp', {
+      input,
+      response: { content: [{ type: 'text', text: 'ok' }] },
+      ...extra,
+    });
+  }
+
   bash(command: string, extra: Omit<ToolSpec, 'input' | 'command'> = {}): StoredEvent[] {
     return this.tool('Bash', 'shell', { input: { command }, command, ...extra });
   }
+}
+
+function mcpServerOf(name: string): ToolCall['mcpServer'] {
+  const parsed = parseMcpToolName(name);
+  return parsed === null ? null : { name: parsed.server, source: null };
 }
 
 function mergeFacts(a: Partial<EventFacts>, b: Partial<EventFacts>): Partial<EventFacts> {
@@ -300,6 +316,11 @@ export function diff(partial: Partial<SnapshotDiff> = {}): SnapshotDiff {
   };
 }
 
+/** Earlier sessions as a rule sees them; empty unless overridden. */
+export function prior(partial: Partial<PriorContext> = {}): PriorContext {
+  return { knownDomains: [], knownMcpServers: [], noteWriters: {}, overlapping: [], ...partial };
+}
+
 /** An analysis input with start and end snapshots and an empty diff unless overridden. */
 export function makeInput(b: SessionBuilder, over: Partial<AnalysisInput> = {}): AnalysisInput {
   const end = b.ts + 1000;
@@ -336,7 +357,7 @@ export function makeInput(b: SessionBuilder, over: Partial<AnalysisInput> = {}):
     end: snapshot('end', end),
     diff: diff(),
     gaps: [],
-    prior: { knownDomains: [], noteWriters: {}, overlapping: [] },
+    prior: prior(),
     home: HOME,
     status: 'active',
     now: end,

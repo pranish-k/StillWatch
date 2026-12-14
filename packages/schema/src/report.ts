@@ -81,6 +81,15 @@ export type SessionReport = {
   network: { domain: string; isNew: boolean; count: number; via: string[] }[];
   /** Always explains that network evidence is partial. */
   networkNote: string;
+  /** MCP servers the session called, new ones first. */
+  mcpServers: {
+    name: string;
+    source: string | null;
+    isNew: boolean;
+    calls: number;
+    failures: number;
+    tools: { name: string; calls: number }[];
+  }[];
   whatRemains: ReportRemains[];
   unfinished: UnfinishedItem[];
   related: ReportRelated[];

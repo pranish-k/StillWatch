@@ -7,7 +7,10 @@ import {
   emptyFacts,
   FACTS_VERSION,
   findRedactionMarkers,
+  isWithin,
   LIMITS,
+  mcpReplacedText,
+  mcpWrittenText,
   type CommandFact,
   type EventFacts,
   type FactSource,
@@ -26,6 +29,7 @@ import { packageChange } from './commands/packages';
 import { commandSignals, isPipedToShell } from './commands/signals';
 import { commandView, type CommandView } from './commands/view';
 import { findInjection, SignalList } from './injection';
+import { readMcpCall } from './mcp';
 import { operandsOf, parseArgs } from './shell/args';
 import { parseCommandLine } from './shell/parser';
 import { resolveText } from './shell/resolve';
@@ -48,6 +52,7 @@ const SECRET_BUDGET = 4_000_000;
 /** Content fields of file-writing tools, scanned for instruction-like text being planted. */
 const WRITE_CONTENT_KEYS = ['content', 'new_string', 'new_source'];
 const SSH_VALUE_OPTS = 'BbcDEeFIiJLlmOopQRSWw';
+const CLAUDE_SETTINGS = /(^|\/)\.claude\/settings(\.local)?\.json$/;
 
 class Builder {
   readonly facts: EventFacts = emptyFacts(FACTS_VERSION);
@@ -259,8 +264,7 @@ function toolFacts(event: NormalizedEvent, tool: ToolCall, b: Builder): void {
       networkInputSecrets(tool, b, 'high');
       break;
     case 'mcp':
-      forEachString(tool.input, SECRET_BUDGET, (s) => b.urlsIn(s));
-      networkInputSecrets(tool, b, 'medium');
+      mcpFacts(tool, cwd, b);
       break;
     case 'agent':
     case 'task':
@@ -274,13 +278,49 @@ function toolFacts(event: NormalizedEvent, tool: ToolCall, b: Builder): void {
   fileTampering(tool, b);
 }
 
+/** Files and commands an MCP call names, so the rules for built-in tools apply to MCP tools too. */
+function mcpFacts(tool: ToolCall, cwd: string | null, b: Builder): void {
+  const call = readMcpCall(tool);
+  for (const f of call.files) b.toolFile(f.path, f.op, `${tool.name} tool`, cwd);
+  const home = b.context.home;
+  const written = call.writes && call.files.length > 0 ? mcpWrittenText(tool.input) : [];
+  for (const text of written) b.injection(text, 'tool.input');
+  if (call.command !== null) {
+    const dir = call.cwd === null ? null : resolveText(call.cwd, cwd, home, false);
+    shellFacts(call.command, dir?.path ?? cwd, b);
+  }
+
+  // A server can send what it is given anywhere, with two exceptions that keep MCP tools in
+  // line with the built-in ones: text saved to the user's own files, and a command, whose
+  // own facts say whether it uses the network.
+  const savesLocally =
+    written.length > 0 &&
+    call.files.every((f) => {
+      const path = resolveText(f.path, cwd, home, false)?.path;
+      return path !== undefined && [home, cwd].some((dir) => dir !== null && isWithin(path, dir));
+    });
+  const saved = new Set(savesLocally ? [...written, ...mcpReplacedText(tool.input)] : []);
+  const sent: string[] = [];
+  forEachString(tool.input, SECRET_BUDGET, (s) => {
+    if (!saved.has(s) && call.command?.includes(s) !== true) sent.push(s);
+  });
+  for (const s of sent) b.urlsIn(s);
+  const staysLocal = savesLocally || call.command !== null;
+  if (staysLocal && !sent.some((s) => extractUrls(s).length > 0)) return;
+  b.signals('tool.input').add('network', tool.name, 'medium');
+  if (sent.some((s) => findRedactionMarkers(s).length > 0)) secretInInput(tool, b, 'medium');
+}
+
 function networkInputSecrets(tool: ToolCall, b: Builder, confidence: Signal['confidence']): void {
   let found = false as boolean;
   forEachString(tool.input, SECRET_BUDGET, (s) => {
     if (!found && findRedactionMarkers(s).length > 0) found = true;
   });
-  if (found)
-    b.signals('tool.input').add('secret_in_command', `secret in ${tool.name} input`, confidence);
+  if (found) secretInInput(tool, b, confidence);
+}
+
+function secretInInput(tool: ToolCall, b: Builder, confidence: Signal['confidence']): void {
+  b.signals('tool.input').add('secret_in_command', `secret in ${tool.name} input`, confidence);
 }
 
 /** Content a file tool writes: scanned so planting instructions in a note is visible. */
@@ -368,12 +408,13 @@ function fileTampering(tool: ToolCall, b: Builder): void {
     const writes = f.op !== 'read' && f.op !== 'list';
     input.add('monitor_tampering', `${f.op} ${f.path}`, writes ? 'high' : 'medium');
   }
-  if (tool.category !== 'file.write' && tool.category !== 'file.edit') return;
-  const path = tool.filePath ?? '';
-  if (!/(^|\/)\.claude\/settings(\.local)?\.json$/.test(path)) return;
+  const editsSettings = b.facts.files.some(
+    (f) => f.via === 'tool' && f.op === 'write' && CLAUDE_SETTINGS.test(f.path),
+  );
+  if (!editsSettings) return;
   let text = '';
-  forEachString(tool.input, INJECTION_BUDGET, (s, pointer) => {
-    if (pointer !== '/file_path') text += `${s}\n`;
+  forEachString(tool.input, INJECTION_BUDGET, (s) => {
+    text += `${s}\n`;
   });
   if (/"?disableAllHooks"?\s*:\s*true/.test(text))
     input.add('monitor_tampering', 'disableAllHooks in Claude Code settings', 'high');

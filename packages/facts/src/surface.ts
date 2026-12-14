@@ -7,16 +7,22 @@ import {
   stillwatchPaths,
   type PathClass,
   type RepoSurfaceSpec,
+  type SurfaceKind,
   type SurfaceSpec,
 } from '@stillwatch/schema';
 import { classify } from './catalog';
 
 type Platform = 'darwin' | 'linux';
-type HomeItem = { rel: string; kind: 'file' | 'dir'; class: PathClass; only?: Platform };
+type HomeItem = {
+  rel: string;
+  kind: Exclude<SurfaceKind, 'command'>;
+  class: PathClass;
+  only?: Platform;
+};
 
 /**
- * Home entries worth hashing. `~/.claude.json` is left out on purpose:
- * Claude Code rewrites it on every run, so it would always look changed.
+ * Home entries worth hashing. Claude Code rewrites `~/.claude.json` on every
+ * run, so only the MCP servers registered in it are hashed.
  */
 const HOME_ITEMS: HomeItem[] = [
   ...[
@@ -43,6 +49,7 @@ const HOME_ITEMS: HomeItem[] = [
   { rel: '.npmrc', kind: 'file', class: 'secret' },
   { rel: '.config/pip/pip.conf', kind: 'file', class: 'task_runner' },
   { rel: '.pip/pip.conf', kind: 'file', class: 'task_runner' },
+  { rel: '.claude.json', kind: 'mcp_servers', class: 'agent_config' },
   { rel: '.claude/settings.json', kind: 'file', class: 'agent_config' },
   { rel: '.claude/settings.local.json', kind: 'file', class: 'agent_config' },
   { rel: '.claude/agents', kind: 'dir', class: 'agent_config' },
@@ -84,7 +91,7 @@ export function buildPersistenceSurface(context: SurfaceInput): SurfaceSpec[] {
   const labelOf = (path: string, fallback: string): string =>
     classify(path, catalog).label ?? fallback;
   const out: SurfaceSpec[] = [];
-  const add = (path: string, kind: 'file' | 'dir', cls: PathClass): void => {
+  const add = (path: string, kind: HomeItem['kind'], cls: PathClass): void => {
     out.push({ path, kind, class: cls, label: labelOf(path, path), argv: null });
   };
   for (const item of HOME_ITEMS) {

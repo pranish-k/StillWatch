@@ -16,7 +16,7 @@ import {
   type StoredEvent,
 } from '@stillwatch/schema';
 import type { AccessRecord, PathChange, RuleContext, SnapshotChange } from './context';
-import { isGitHistoryCommand } from './rules/common';
+import { claudeConfigWords, isGitHistoryCommand } from './rules/common';
 import { createdFile, pushUnique } from './text';
 
 const WRITE_OPS = new Set(['write', 'delete', 'chmod']);
@@ -81,9 +81,7 @@ function collectExplainers(counted: RuleContext['counted']): Explainers {
       if (c.program === 'git' && sub !== undefined && GIT_CONFIG_SUBCOMMANDS.has(sub)) {
         add('git_config', event);
       }
-      if (c.program === 'claude' && (sub === 'mcp' || sub === 'config' || sub === 'plugin')) {
-        add('agent_config', event);
-      }
+      if (claudeConfigWords(c.program, c.args) !== null) add('agent_config', event);
     }
   }
   return out;
@@ -171,6 +169,7 @@ export function buildPathChanges(
         kind: t.kind,
         hashAfter: t.hashAfter,
         label: s.label,
+        servers: s.kind === 'mcp_servers' ? (s.childChanges ?? []) : [],
       };
       change.surface = surface;
       pushUnique(change.classes, s.class);
@@ -211,8 +210,17 @@ function uniqueIds(events: readonly StoredEvent[]): string[] {
   return out;
 }
 
-/** Change kind of a path from its writes alone. */
-export function writeChangeKind(change: PathChange): FileChangeKind {
+/**
+ * How a path changed over the session. Snapshots compare the two ends, so they
+ * win over what the writes suggest: a tool may not say that it created a file.
+ */
+export function changeKind(change: PathChange): FileChangeKind {
+  if (change.diff !== null) return change.diff.change;
+  if (change.surface !== null) {
+    // Only the servers inside this file are watched; the file itself was there before.
+    if (change.surface.servers.length > 0) return 'modified';
+    return change.surface.change === 'created' ? 'added' : change.surface.change;
+  }
   const last = change.writes[change.writes.length - 1];
   if (last?.access.op === 'delete') return 'deleted';
   const created = change.writes.some(
@@ -259,7 +267,7 @@ export function buildFileChanges(
         ...base,
         repoRoot: inProject ? projectRoot : null,
         relPath: inProject ? relativeTo(change.path, projectRoot) : null,
-        change: writeChangeKind(change),
+        change: changeKind(change),
         oldPath: null,
         additions: null,
         deletions: null,

@@ -29,6 +29,7 @@ export const RULE_IDS = [
   'prompt_injection.possible',
   'evidence.unattributed_change',
   'network.new_domain',
+  'mcp.new_server',
   'monitor.tampering',
   'background.left_running',
 ] as const;

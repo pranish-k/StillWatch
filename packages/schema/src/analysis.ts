@@ -12,6 +12,7 @@ import type {
   CaptureGap,
   DomainRecord,
   FileChange,
+  McpServerRecord,
   SensitiveAccess,
   SessionLink,
   SessionRecord,
@@ -39,6 +40,8 @@ export type StoredEvent = NormalizedEvent & {
 export type PriorContext = {
   /** Domains seen in sessions that started before this one. */
   knownDomains: string[];
+  /** MCP servers called in sessions that started before this one. */
+  knownMcpServers: string[];
   /**
    * Earlier writes by other sessions to memory notes and agent configuration,
    * keyed by `pathKey(path)`, oldest first.
@@ -74,6 +77,7 @@ export type AnalysisResult = {
   /** Links where this session is the target: it loaded or read notes earlier sessions wrote. */
   links: SessionLink[];
   domains: DomainRecord[];
+  mcpServers: McpServerRecord[];
   /** Gaps found by analysis. They replace the previous run's analysis gaps. */
   gaps: CaptureGap[];
   unfinished: UnfinishedItem[];

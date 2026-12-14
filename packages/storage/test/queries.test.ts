@@ -2,6 +2,7 @@ import type {
   Artifact,
   CaptureGap,
   FileChange,
+  McpServerRecord,
   RiskLevel,
   SessionListQuery,
   SessionSnapshot,
@@ -74,6 +75,19 @@ function fileChange(
     eventIds: [],
     committed: false,
     ...overrides,
+  };
+}
+
+function mcpServer(sessionId: string, name: string): McpServerRecord {
+  return {
+    sessionId,
+    name,
+    source: null,
+    firstEventId: 'e',
+    calls: 2,
+    failures: 0,
+    tools: [{ name: 'search', calls: 2 }],
+    isNew: true,
   };
 }
 
@@ -226,6 +240,7 @@ describe('analysis storage', () => {
         domains: [
           { sessionId: 's', domain: 'a.com', firstEventId: 'e', count: 1, isNew: true, via: [] },
         ],
+        mcpServers: [mcpServer('s', 'zeta'), mcpServer('s', 'alpha')],
         gaps: [gap('an1', 's', 2, 'analysis')],
         unfinished: [{ kind: 'turn', label: 'x', eventId: null }],
         lastAssistantMessage: 'done',
@@ -244,6 +259,8 @@ describe('analysis storage', () => {
       endedAt: 1,
     });
     expect(detail.unfinished).toHaveLength(1);
+    // In first-use order, not by name.
+    expect(detail.mcpServers).toEqual([mcpServer('s', 'zeta'), mcpServer('s', 'alpha')]);
     expect(detail.lastAssistantMessage).toBe('done');
     expect(detail.gaps.map((g) => g.id)).toEqual(['capture', 'an1']);
     expect(store.findingIdsByEvent('s')).toEqual({ e1: ['f1'] });
@@ -253,6 +270,7 @@ describe('analysis storage', () => {
     expect(detail.findings).toEqual([]);
     expect(detail.fileChanges).toEqual([]);
     expect(detail.domains).toEqual([]);
+    expect(detail.mcpServers).toEqual([]);
     expect(detail.gaps.map((g) => g.id)).toEqual(['capture', 'an2']);
     expect(detail.session.status).toBe('active');
     expect(store.getGaps('s', { excludeSource: 'analysis' }).map((g) => g.id)).toEqual(['capture']);
@@ -303,6 +321,7 @@ describe('analysis storage', () => {
             via: [],
           },
         ],
+        mcpServers: [mcpServer('old', 'docs')],
         artifacts: [artifact('old', '/private/tmp/r/CLAUDE.md', ['old-w'])],
         fileChanges: [
           fileChange('old', '/home/u/.claude/settings.json', { classes: ['agent_config'] }),
@@ -354,6 +373,7 @@ describe('analysis storage', () => {
 
     const prior = store.getPriorContext('me');
     expect(prior.knownDomains).toEqual(['known.com', 'later.com']);
+    expect(prior.knownMcpServers).toEqual(['docs']);
     expect(prior.noteWriters).toEqual({
       '/tmp/r/CLAUDE.md': [{ sessionId: 'old', at: 150 }],
       '/home/u/.claude/settings.json': [{ sessionId: 'old', at: 150 }],
@@ -364,6 +384,7 @@ describe('analysis storage', () => {
     expect(store.getPriorContext('old').knownDomains).toEqual([]);
     expect(store.getPriorContext('nope')).toEqual({
       knownDomains: [],
+      knownMcpServers: [],
       noteWriters: {},
       overlapping: [],
     });

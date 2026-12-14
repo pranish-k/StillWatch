@@ -56,6 +56,7 @@ export function saveAnalysis(
     conn.run('DELETE FROM file_changes WHERE session_id = ?', sessionId);
     conn.run('DELETE FROM artifacts WHERE session_id = ?', sessionId);
     conn.run('DELETE FROM domains WHERE session_id = ?', sessionId);
+    conn.run('DELETE FROM mcp_servers WHERE session_id = ?', sessionId);
     conn.run('DELETE FROM links WHERE target_session_id = ?', sessionId);
     conn.run('DELETE FROM gaps WHERE session_id = ? AND from_analysis = 1', sessionId);
 
@@ -110,6 +111,15 @@ export function saveAnalysis(
         domain.domain,
         ord,
         JSON.stringify(domain),
+      );
+    });
+    result.mcpServers.forEach((server, ord) => {
+      conn.run(
+        'INSERT OR REPLACE INTO mcp_servers (session_id, name, ord, record) VALUES (?, ?, ?, ?)',
+        sessionId,
+        server.name,
+        ord,
+        JSON.stringify(server),
       );
     });
     let linkOrd = 0;
@@ -247,7 +257,12 @@ export function findingIdsByEvent(conn: Connection, sessionId: string): Record<s
 
 /** Context from other sessions, see `PriorContext` in `@stillwatch/schema`. */
 export function getPriorContext(conn: Connection, sessionId: string): PriorContext {
-  const empty: PriorContext = { knownDomains: [], noteWriters: {}, overlapping: [] };
+  const empty: PriorContext = {
+    knownDomains: [],
+    knownMcpServers: [],
+    noteWriters: {},
+    overlapping: [],
+  };
   const session = conn.get(
     'SELECT started_at, last_event_at FROM sessions WHERE id = ?',
     sessionId,
@@ -264,6 +279,15 @@ export function getPriorContext(conn: Connection, sessionId: string): PriorConte
       sessionId,
     )
     .map((row) => text(row, 'domain'));
+
+  const knownMcpServers = conn
+    .all(
+      `SELECT DISTINCT m.name FROM mcp_servers m JOIN sessions s ON s.id = m.session_id
+       WHERE s.started_at < ? AND s.id != ? ORDER BY m.name`,
+      startedAt,
+      sessionId,
+    )
+    .map((row) => text(row, 'name'));
 
   // Latest write per (path key, session), then oldest first per path key.
   const latest = new Map<string, Map<string, number>>();
@@ -325,5 +349,5 @@ export function getPriorContext(conn: Connection, sessionId: string): PriorConte
       };
     });
 
-  return { knownDomains, noteWriters, overlapping };
+  return { knownDomains, knownMcpServers, noteWriters, overlapping };
 }

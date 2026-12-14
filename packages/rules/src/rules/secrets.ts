@@ -26,12 +26,17 @@ export const secretRead: RuleFn = (ctx) => {
     const label = a.classification.label === null ? '' : ` (${a.classification.label})`;
     const name = baseName(a.access.path);
     const named = requestNames(ctx.requests, a.event.ts, name);
+    const server = a.event.tool?.mcpServer?.name;
+    const seenBy =
+      server === undefined
+        ? ''
+        : ` The MCP server ${server} read the file, so it has seen them too.`;
     out.push(
       eventDraft([a.event], {
         ruleId: 'secret.read',
         severity: named ? 'low' : 'medium',
         title: 'Secret file read',
-        reason: `The agent read ${show(ctx, a.access.path)}${label}, which holds credentials. Its contents are now in the agent context.${named ? ` The user asked about ${name} by name.` : ''}`,
+        reason: `The agent read ${show(ctx, a.access.path)}${label}, which holds credentials. Its contents are now in the agent context.${seenBy}${named ? ` The user asked about ${name} by name.` : ''}`,
         subject: a.key,
         paths: [a.access.path],
       }),
@@ -165,7 +170,9 @@ export const secretExfiltration: RuleFn = (ctx) => {
           }),
         );
       }
-      if (!high && readsSecret && domains.length === 0) {
+      // Any MCP server may reach the network, so reading a file through one is only a read.
+      const networkCommand = tool.category !== 'mcp' || event.facts.commands.length > 0;
+      if (!high && readsSecret && domains.length === 0 && networkCommand) {
         high = true;
         out.push(
           eventDraft([event], {

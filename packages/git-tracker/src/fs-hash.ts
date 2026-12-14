@@ -7,7 +7,7 @@ import { type ObjectFormat } from './constants';
 const CHUNK_BYTES = 64 * 1024;
 
 /** Never follow a symlink swapped in after lstat, and never block on a FIFO. */
-const OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+export const OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 export function sha256Hex(data: string | Buffer): string {
   return createHash('sha256').update(data).digest('hex');

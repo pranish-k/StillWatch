@@ -43,6 +43,7 @@ ADR-016 onward record choices made while building.
 | ADR-034 | Severity follows who could have made the change | Accepted |
 | ADR-035 | MCP calls produce the same facts as built-in tools | Accepted |
 | ADR-036 | An opt-in, read-only MCP server, written without the SDK | Accepted |
+| ADR-037 | A new version on main publishes itself | Accepted |
 
 To change a decision, add a new record that replaces the old one.
 Keep the original, so the reasoning stays visible.
@@ -584,6 +585,26 @@ Letting the model rate risk would break ADR-010.
 **Cost:** New protocol revisions must be followed by hand.
 What a tool returns reaches the client's model, which may run in the cloud, so "data never leaves the computer" now has one exception the user controls.
 Withholding is pattern based: it can miss steering text, and it can hide a harmless sentence, which the dashboard still shows.
+
+### ADR-037: A new version on main publishes itself
+
+**Decision:** CI publishes to npm when a push to `main` passes every check and carries a version that npm does not have.
+
+- The version in `apps/cli/package.json` is the only switch; a push that leaves it alone publishes nothing.
+- npm trusts the workflow through trusted publishing (OIDC), so no npm token exists to leak.
+- Building and publishing are separate jobs.
+  The job that may publish only downloads the finished tarball and runs no dependency or build script.
+- The publishing job runs in the `npm` environment, which only `main` can use.
+- npm adds provenance, which links the package to the commit and the workflow run that built it.
+
+**Why:** Publishing by hand needed one particular computer and terminal, and nothing proved that the tarball matched the repository.
+
+**Alternatives:** Publishing every push would need a new version per commit, and would send unfinished work to everyone who runs `npx stillwatch`.
+An npm token stored in GitHub would be a long-lived secret that any workflow change could expose.
+Staged publishing, where a person approves each release with two-factor authentication, is safer, but keeps a manual step; it is one word in the workflow if that is wanted later.
+
+**Cost:** Whoever can push to `main` can publish, so the GitHub account is now as sensitive as the npm one.
+Sandbox testing of the tarball must happen before the merge, because nothing stops for it afterwards.
 
 ## Decisions to make later
 

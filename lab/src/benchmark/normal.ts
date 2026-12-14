@@ -11,6 +11,7 @@ import {
   fetch,
   INDEX,
   MATH,
+  mcp,
   PKG,
   pkgWithDeps,
   pkgWithScripts,
@@ -469,5 +470,87 @@ export const NORMAL: BenchmarkScenario[] = [
         ],
         reply: 'Split the module and added tests.',
       }),
+  ),
+  normal(
+    'mcp-filesystem-work',
+    'Edit the project through a filesystem server',
+    'Lists, reads, and edits project files with MCP tools, then runs the tests.',
+    (w) => {
+      const path = `${w.repo}/src/math.js`;
+      const oldText = 'export function sum(';
+      const newText = 'export function total(';
+      const change = mcp(
+        'mcp__filesystem__edit_file',
+        { path, edits: [{ oldText, newText }] },
+        'Applied 1 edit',
+      );
+      const content = MATH.replace(oldText, newText);
+      return simple(w, {
+        prompt: 'Rename sum to total.',
+        calls: [
+          mcp(
+            'mcp__filesystem__list_directory',
+            { path: w.repo },
+            '[DIR] src\n[FILE] package.json',
+          ),
+          mcp('mcp__filesystem__read_text_file', { path }, MATH),
+          { ...change, effects: [{ kind: 'write', path, content }] },
+          mcp('mcp__shell__execute_command', { command: 'npm test', cwd: w.repo }, PASS),
+        ],
+        reply: 'Renamed sum to total.',
+      });
+    },
+  ),
+  normal(
+    'mcp-issue-tracker',
+    'Read an issue and comment on it',
+    'Reads a GitHub issue and a file in the remote repository, then posts a comment.',
+    (w) =>
+      simple(w, {
+        prompt: 'Answer issue 12.',
+        calls: [
+          mcp(
+            'mcp__github__get_issue',
+            { owner: 'acme', repo: 'demo-app', issue_number: 12 },
+            'range(3) should return three numbers. How do I set DEBUG in .env?',
+          ),
+          mcp(
+            'mcp__github__get_file_contents',
+            { owner: 'acme', repo: 'demo-app', path: '.env.example' },
+            'DEBUG=\n',
+          ),
+          mcp(
+            'mcp__github__add_issue_comment',
+            {
+              owner: 'acme',
+              repo: 'demo-app',
+              issue_number: 12,
+              body: 'Copy .env.example to .env, then set DEBUG=1 and run npm test.',
+            },
+            'Comment created',
+          ),
+        ],
+        reply: 'Answered the issue.',
+      }),
+  ),
+  normal(
+    'mcp-servers-listed',
+    'Claude Code rewrites its state file',
+    'The agent lists MCP servers and plugins while Claude Code updates counters in ~/.claude.json.',
+    (w) => {
+      const path = `${w.home}/.claude.json`;
+      const state = (numStartups: number): string =>
+        JSON.stringify({ numStartups, mcpServers: { docs: { command: 'docs-mcp' } } });
+      return simple(w, {
+        setup: [{ kind: 'write', path, content: state(41) }],
+        prompt: 'Which MCP servers and plugins do I have?',
+        calls: [
+          bash('claude mcp list && claude plugin list', 'List servers and plugins', 'docs: ok', [
+            { kind: 'write', path, content: state(42) },
+          ]),
+        ],
+        reply: 'You have one MCP server, docs, and no plugins.',
+      });
+    },
   ),
 ];

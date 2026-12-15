@@ -53,7 +53,7 @@ There are no runtime dependencies: Node built-ins only (`node:sqlite`, `node:htt
 | `apps/web` | React dashboard, built to static files | schema |
 | `apps/sandbox` | The sandbox image: its Dockerfile, and the supervisor that runs inside the container | sandbox |
 | `apps/cli` | The `stillwatch` command, the sandbox runner, and the published npm package | collector, facts, git-tracker, installer, mcp-server, redaction, reports, sandbox, storage, lab |
-| `lab` | Attack lab scenarios, benchmark, scorecard, sandbox fixtures, and the guard replay | collector, guard |
+| `lab` | Attack lab scenarios, benchmark, scorecard, sandbox fixtures and score, and the guard replay | collector, guard, reports |
 
 Packages never reach into each other's internals; they import only from a package's `src/index.ts`.
 
@@ -294,6 +294,7 @@ Containers and images carry the label `stillwatch-sandbox`, and Stillwatch touch
 | `stillwatch verify [--session <id>]` | Verifies event hash chains |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab and prints a scorecard |
 | `stillwatch lab --benchmark` | Runs the [detection benchmark](benchmark/README.md), with the guard's score |
+| `stillwatch lab --sandbox` | Runs the [sandbox score](benchmark/sandbox.md) on hostile and ordinary items, with Docker |
 | `stillwatch lab --guard-replay <db> [--details] [--json]` | Replays the guard over a database's recorded tool calls, [read-only](development.md#replaying-the-guard) |
 
 ## Security invariants

@@ -65,6 +65,9 @@ jobs:
         env:
           # Without Docker the tests would be skipped. Here that is a failure.
           STILLWATCH_REQUIRE_DOCKER: '1'
+      - name: Show the sandbox score
+        if: always()
+        run: cat tmp/sandbox-scorecard.txt
 
   # A push to main whose version is not on npm yet becomes a release (ADR-037).
   # Building and publishing are separate jobs, so no build tool or dependency

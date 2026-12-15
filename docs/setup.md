@@ -132,6 +132,7 @@ The dashboard shows all session data as plain text, so a hostile file name or co
 | `stillwatch sandbox setup` | Builds the sandbox image and checks that it works; see [below](#set-up-the-sandbox) |
 | `stillwatch sandbox run <id\|latest> [--item <n>]` | Runs what a session left behind in the sandbox; see [below](#run-what-a-session-left-behind) |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab in temporary directories and prints a scorecard |
+| `stillwatch lab --benchmark`, `stillwatch lab --sandbox` | Run the [detection benchmark](benchmark/README.md) and the [sandbox score](benchmark/sandbox.md) |
 
 ## Set up the sandbox
 
@@ -191,13 +192,13 @@ Use a session id from `stillwatch sessions` in place of `latest`, and `--item <n
 - **Skipped items.**
   The list says why an item cannot run, such as a file that no longer exists, a link to a file that can hold credentials, or a Mac application.
 - **Incomplete runs.**
-  A run that hit the time limit, needed a missing program, or could not be followed to its end says so, and the command exits with 1.
+  A run that hit the time limit, needed a missing program or a package from a registry, or could not be followed to its end says so, and the command exits with 1.
 
 The results are saved with the session: they appear in its report and on the dashboard, and they can raise its risk.
 Running an item again replaces its earlier result.
 The dashboard shows the command to copy and never runs an item itself.
 
-Read [what the sandbox cannot show](security/limits.md#what-the-sandbox-cannot-show) before you trust a quiet run.
+Read [what the sandbox cannot show](security/limits.md#what-the-sandbox-cannot-show) before you trust a quiet run, and the [sandbox results](benchmark/sandbox.md) for what it showed on hostile and ordinary items.
 
 ## Uninstall
 

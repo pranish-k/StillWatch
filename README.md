@@ -56,7 +56,12 @@ Recorded text can be hostile, so the server withholds anything that reads like o
 Alpha, and looking for early testers.
 It works with Claude Code only, on macOS and Linux.
 By default it only observes: it never blocks or changes what the agent does.
-The opt-in [guard](docs/guard.md) can make Claude Code ask you before a risky call runs.
+Two optional features do more, and only when you ask for them:
+
+- **The guard** makes Claude Code ask you before a risky call runs.
+  Turn it on with `stillwatch mode guard`, and read [the guard](docs/guard.md).
+- **The sandbox** runs what a session left behind, such as a git hook, in a locked-down container with fake credentials, and shows what it read, sent, and changed.
+  It needs Docker: run `stillwatch sandbox setup` once, then `stillwatch sandbox run latest`, and read [how to use it](docs/setup.md#set-up-the-sandbox) and [how well it works](docs/benchmark/sandbox.md).
 
 ## Try it
 
@@ -120,7 +125,7 @@ Recorded data never leaves your computer; if you share a report, read it first, 
 | `stillwatch start`, `stillwatch stop` | Starts or stops the background collector |
 | `stillwatch delete-data` | Deletes one session, old sessions, or everything |
 | `stillwatch verify` | Checks event hash chains for edits |
-| `stillwatch lab [--benchmark]` | Runs the attack lab, or the larger [detection benchmark](docs/benchmark/README.md), and prints a scorecard |
+| `stillwatch lab [--benchmark\|--sandbox]` | Runs the attack lab, the larger [detection benchmark](docs/benchmark/README.md), or the [sandbox score](docs/benchmark/sandbox.md), and prints a scorecard |
 
 ## What it cannot see
 
@@ -139,9 +144,10 @@ See [privacy](docs/security/privacy.md).
 
 - [Setup](docs/setup.md)
 - [The guard](docs/guard.md)
+- [The sandbox](docs/setup.md#set-up-the-sandbox)
 - [MCP guide](docs/mcp.md)
 - [Architecture](docs/architecture.md) and [decisions](docs/decisions/README.md)
-- [Detection benchmark](docs/benchmark/README.md)
+- [Detection benchmark](docs/benchmark/README.md), [guard results](docs/benchmark/guard.md), and [sandbox results](docs/benchmark/sandbox.md)
 - [Threat model](docs/security/threat-model.md), [limits](docs/security/limits.md), and [privacy](docs/security/privacy.md)
 - [Development](docs/development.md)
 - [Planning documents](docs/README.md#planning)

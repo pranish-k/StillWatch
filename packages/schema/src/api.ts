@@ -17,6 +17,7 @@
  */
 import type { StoredEvent } from './analysis';
 import type { RiskLevel, Severity } from './findings';
+import type { GuardHookStatus } from './guard';
 import type { SessionReport } from './report';
 import type { CaptureGap, SessionDetail, SessionRecord, SessionStatus } from './session';
 
@@ -96,6 +97,8 @@ export type HookInstallStatus = {
   claudeVersion: string | null;
   /** `null` when the Claude Code version could not be determined. */
   compatible: boolean | null;
+  /** The configured mode and whether the guard hook entry matches it. */
+  guard: GuardHookStatus;
 };
 
 export type StatusResponse = {

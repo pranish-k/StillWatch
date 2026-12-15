@@ -1,7 +1,10 @@
 import {
+  GUARD_DECISION_LABEL,
+  GUARD_OUTCOME_LABEL,
   MAIN_AGENT_ID,
   type EventView,
   type Finding,
+  type GuardDecisionView,
   type SessionDetailResponse,
   type Severity,
 } from '@stillwatch/schema';
@@ -51,6 +54,29 @@ function findingsByEvent(findings: Finding[]): Map<string, Finding[]> {
   return map;
 }
 
+/**
+ * The event each guard decision marks: the call's `tool.pre`, or its first
+ * loaded event with the same tool use id when the `tool.pre` was not recorded.
+ */
+function guardMarks(
+  decisions: GuardDecisionView[],
+  events: EventView[],
+): Map<string, GuardDecisionView> {
+  const marks = new Map<string, GuardDecisionView>();
+  for (const decision of decisions) {
+    if (decision.toolUseId === null) continue;
+    const same = events.filter((e) => e.tool?.useId === decision.toolUseId);
+    const target = same.find((e) => e.kind === 'tool.pre') ?? same[0];
+    if (target !== undefined && !marks.has(target.id)) marks.set(target.id, decision);
+  }
+  return marks;
+}
+
+/** "Stillwatch asked before this: you approved." */
+export function guardSentence(decision: GuardDecisionView): string {
+  return `${GUARD_DECISION_LABEL[decision.decision]}: ${GUARD_OUTCOME_LABEL[decision.outcome]}.`;
+}
+
 function matches(event: EventView, filter: Filter, flagged: boolean): boolean {
   if (filter === 'all') return true;
   if (filter === 'findings') return flagged;
@@ -62,11 +88,13 @@ function EventRow({
   sessionId,
   selected,
   findings,
+  guard,
 }: {
   event: EventView;
   sessionId: string;
   selected: boolean;
   findings: Finding[] | undefined;
+  guard: GuardDecisionView | undefined;
 }) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -87,7 +115,7 @@ function EventRow({
   return (
     <li
       ref={ref}
-      className={`event-row${selected ? ' is-selected' : ''}${top ? ` flagged-${top.severity}` : ''}`}
+      className={`event-row${selected ? ' is-selected' : ''}${top ? ` flagged-${top.severity}` : ''}${guard ? ' has-guard' : ''}`}
     >
       <time className="event-time num" dateTime={new Date(event.ts).toISOString()}>
         {clockTime(event.ts)}
@@ -109,6 +137,14 @@ function EventRow({
             <MarkedText text={event.agentType ?? 'subagent'} />
           </span>
         ) : null}
+        {guard ? (
+          <span
+            className={`tag ${guard.decision === 'deny' ? 'tag-bad' : 'tag-warn'}`}
+            title={guardSentence(guard)}
+          >
+            {guard.decision === 'deny' ? 'Refused' : 'Asked'}
+          </span>
+        ) : null}
         {failed ? <span className="tag tag-bad">Failed</span> : null}
         {denied ? <span className="tag tag-bad">Denied</span> : null}
         {top ? (
@@ -121,6 +157,11 @@ function EventRow({
           </span>
         ) : null}
       </span>
+      {guard ? (
+        <span className="event-guard">
+          {guardSentence(guard)} <MarkedText text={guard.reason} />
+        </span>
+      ) : null}
     </li>
   );
 }
@@ -140,6 +181,10 @@ export function TimelineView({
   const [filter, setFilter] = useState<Filter>('all');
   const seekPages = useRef(0);
   const flagged = useMemo(() => findingsByEvent(detail.findings), [detail.findings]);
+  const guarded = useMemo(
+    () => guardMarks(detail.guard.decisions, loaded?.events ?? []),
+    [detail.guard.decisions, loaded],
+  );
 
   const loadPage = (cursor: string | null, signal: AbortSignal | null) => {
     setLoading(true);
@@ -247,6 +292,7 @@ export function TimelineView({
                     sessionId={sessionId}
                     selected={event.id === eventId}
                     findings={flagged.get(event.id)}
+                    guard={guarded.get(event.id)}
                   />
                 ))}
               </ol>
@@ -279,6 +325,7 @@ export function TimelineView({
           eventId={eventId}
           loaded={selected}
           findings={flagged.get(eventId) ?? []}
+          guard={guarded.get(eventId) ?? null}
           onClose={() => navigate(`${paths.session(sessionId)}?view=timeline`, { replace: true })}
         />
       ) : null}

@@ -22,7 +22,11 @@ function checkContentType(header: string | undefined): void {
   }
 }
 
-function readRaw(req: IncomingMessage, limits: BodyLimits): Promise<Buffer> {
+/**
+ * Reads a raw body of at most `limits.maxBytes`. Rejects with 413 above it,
+ * 408 on timeout, and 400 when the stream fails; the rest of the body is drained.
+ */
+export function readRawBody(req: IncomingMessage, limits: BodyLimits): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -69,7 +73,7 @@ export async function readJsonBody(req: IncomingMessage, limits: BodyLimits): Pr
   const declared = Number(req.headers['content-length'] ?? '0');
   if (declared > limits.maxBytes) throw payloadTooLarge();
   checkContentType(req.headers['content-type']);
-  const raw = await readRaw(req, limits);
+  const raw = await readRawBody(req, limits);
   if (raw.length === 0) return null;
   let text: string;
   try {

@@ -257,6 +257,8 @@ describe('runGuardReplay', () => {
     const db = new sqlite.DatabaseSync(path);
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     db.exec('DROP TABLE mcp_servers');
+    db.exec('DROP TABLE guard_decisions');
+    db.exec('DROP TABLE session_modes');
     db.exec('PRAGMA user_version = 1');
     db.close();
     const before = readFileSync(path);

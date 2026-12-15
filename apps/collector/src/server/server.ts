@@ -8,8 +8,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { Authenticator, decodeAuthSecret } from './auth';
-import { readJsonBody } from './body';
-import { badRequest, HttpError, internalError, unauthorized } from './errors';
+import { GUARD_HOOK_PATH } from '@stillwatch/schema';
+import { NO_DECISION, type GuardHookResponse } from '../guard-endpoint';
+import { readJsonBody, readRawBody } from './body';
+import { badRequest, HttpError, internalError, methodNotAllowed, unauthorized } from './errors';
 import { applySecurityHeaders, NO_STORE, securityHeaderLines } from './headers';
 import type { HandlerContext } from './handlers';
 import { MAX_HEADER_BYTES, type ServerLimits } from './limits';
@@ -78,11 +80,69 @@ async function handleApi(
   return route.name;
 }
 
+/**
+ * `POST /hook/pre-tool-use`, called by Claude Code's guard hook. It takes no
+ * token, because it reveals nothing and changes nothing but its own decision
+ * record. It refuses anything a browser could send (any `Origin`) and any
+ * `Host` other than the exact loopback address and port the hook entry names.
+ * Every problem with the request itself answers "no decision" (`{}`).
+ */
+async function handleGuardHook(
+  state: ServerState,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<string> {
+  res.setHeader('Cache-Control', NO_STORE);
+  if (req.method !== 'POST') throw methodNotAllowed(['POST']);
+  if (req.headers.host !== `${LOOPBACK}:${String(state.port)}`) {
+    throw new HttpError(421, 'misdirected_request', 'Unexpected Host header');
+  }
+  if (req.headers.origin !== undefined) throw new HttpError(403, 'forbidden', 'Origin not allowed');
+  sendJson(res, 200, await guardAnswer(state, req));
+  return 'guard';
+}
+
+async function guardAnswer(state: ServerState, req: IncomingMessage): Promise<GuardHookResponse> {
+  const answer = state.deps.answerGuard;
+  const declared = Number(req.headers['content-length'] ?? '0');
+  if (answer === null || !(declared <= state.limits.maxGuardBodyBytes)) {
+    req.resume();
+    if (answer !== null) state.deps.logger.warn('guard request too large; answered no decision');
+    return NO_DECISION;
+  }
+  let text: string;
+  try {
+    const raw = await readRawBody(req, {
+      maxBytes: state.limits.maxGuardBodyBytes,
+      timeoutMs: state.limits.guardBodyTimeoutMs,
+    });
+    text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+  } catch (error) {
+    state.deps.logger.warn('guard request could not be read; answered no decision', {
+      status: error instanceof HttpError ? error.status : 0,
+    });
+    return NO_DECISION;
+  }
+  try {
+    return await answer(text);
+  } catch {
+    return NO_DECISION;
+  }
+}
+
+/** The guard endpoint's path, with or without a query string. */
+function isGuardHook(url: string | undefined): boolean {
+  if (url === undefined) return false;
+  const path = url.split('?', 1)[0];
+  return path === GUARD_HOOK_PATH;
+}
+
 async function handle(
   state: ServerState,
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<string> {
+  if (isGuardHook(req.url)) return handleGuardHook(state, req, res);
   const method = parseMethod(req.method);
   checkHost(req.headers.host, state.port);
   checkOrigin(method, req.headers.origin, state.port);

@@ -39,6 +39,7 @@ const CAP = {
   unfinished: 50,
   related: 50,
   gaps: 50,
+  guard: 100,
   evidencePaths: 5,
   subagentTypes: 5,
 } as const;
@@ -239,6 +240,21 @@ export function renderMarkdownReport(report: SessionReport): string {
         : [`- This session ${verb} ${mdCode(link.display)}, written by ${ref}`];
     }),
   );
+
+  if (report.guard !== null) {
+    const { guard } = report;
+    section('Guard', [
+      mdText(guard.summary, 400),
+      ...(guard.decisions.length > 0 ? [''] : []),
+      ...capped(guard.decisions, CAP.guard, 'decision', (d) => {
+        const tool = d.toolName === null ? '' : ` (${mdCode(d.toolName)})`;
+        return [
+          `- ${d.label}${tool}: ${mdText(d.outcomeLabel, 100)}.`,
+          `  ${mdText(d.reason, 1_000)}`,
+        ];
+      }),
+    ]);
+  }
 
   section(
     'Capture gaps',

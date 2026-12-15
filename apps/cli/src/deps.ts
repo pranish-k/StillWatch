@@ -44,6 +44,10 @@ export type InstallerApi = Pick<
   | 'backupSettingsFile'
   | 'detectClaudeVersion'
   | 'checkHookInstall'
+  | 'planGuardEntry'
+  | 'setGuardInSettings'
+  | 'guardHookState'
+  | 'compareVersionStrings'
 >;
 
 export type StorageApi = Pick<

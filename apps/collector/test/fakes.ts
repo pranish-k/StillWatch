@@ -9,11 +9,14 @@ import {
   isRecord,
   type AnalysisResult,
   type CaptureGap,
+  type GuardDecisionRecord,
   type HookInstallStatus,
   type NormalizedEvent,
+  type SessionGuard,
   type SessionRecord,
   type SessionSnapshot,
   type SessionStatus,
+  type StillwatchMode,
   type StoredEvent,
 } from '@stillwatch/schema';
 import type { AdaptResult, SpoolRecord } from '@stillwatch/adapter-claude';
@@ -38,6 +41,9 @@ export class FakeStore implements Store {
   statusCalls: { id: string; status: SessionStatus; endReason: string | null }[] = [];
   retentionCutoffs: number[] = [];
   failInsert: ((items: InsertEventInput[]) => boolean) | null = null;
+  guardDecisions: GuardDecisionRecord[] = [];
+  modes: { sessionId: string; mode: StillwatchMode; at: number }[] = [];
+  failGuardWrite = false;
   private seq = 0;
 
   constructor(path: string) {
@@ -101,6 +107,23 @@ export class FakeStore implements Store {
   addGap(gap: CaptureGap): void {
     this.gaps.push(gap);
   }
+  addGuardDecision(record: GuardDecisionRecord): void {
+    if (this.failGuardWrite) throw new Error('fake guard write failure');
+    this.guardDecisions.push(record);
+  }
+  noteSessionModes(sessionIds: readonly string[], mode: StillwatchMode, at: number): void {
+    for (const sessionId of sessionIds) {
+      if (!this.modes.some((m) => m.sessionId === sessionId && m.mode === mode)) {
+        this.modes.push({ sessionId, mode, at });
+      }
+    }
+  }
+  getSessionGuard(sessionId: string): SessionGuard {
+    return {
+      modes: this.modes.filter((m) => m.sessionId === sessionId).map((m) => m.mode),
+      decisions: [],
+    };
+  }
   getGaps(sessionId: string | null, options?: { excludeSource?: CaptureGap['source'] }) {
     return this.gaps.filter(
       (g) => g.sessionId === sessionId && g.source !== options?.excludeSource,
@@ -146,6 +169,10 @@ export class FakeStore implements Store {
   }
   readSessionEvents(sessionId: string): { events: StoredEvent[]; malformed: number } {
     return { events: this.getSessionEvents(sessionId), malformed: 0 };
+  }
+  readSessionEventsAfter(sessionId: string, afterSeq: number) {
+    const events = this.getSessionEvents(sessionId).filter((e) => e.seq > afterSeq);
+    return { events, malformed: 0, maxSeq: Math.max(afterSeq, ...events.map((e) => e.seq)) };
   }
   sessionsWithStatus(status: SessionStatus): SessionRecord[] {
     return [...this.sessions.values()].filter((s) => s.status === status);
@@ -395,6 +422,7 @@ export function hookStatus(): HookInstallStatus {
     hookScriptOk: true,
     claudeVersion: '2.1.318',
     compatible: true,
+    guard: { mode: 'watch', hook: 'none', matches: true },
   };
 }
 

@@ -184,6 +184,7 @@ export function record(store: Store, spec: SessionSpec): void {
     diff: null,
     gaps: [],
     prior: store.getPriorContext(spec.id),
+    guardDecisions: [],
     home: HOME,
     status,
     now: session.lastEventAt,

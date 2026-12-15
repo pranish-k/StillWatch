@@ -17,6 +17,7 @@ import {
   getString,
   getStringArray,
   isRecord,
+  isStillwatchMode,
   stillwatchPaths,
   STILLWATCH_HOME_ENV,
   type HookScope,
@@ -157,8 +158,13 @@ function normalizeConfig(raw: Record<string, unknown>, now: number): ParsedConfi
     repaired = true;
   }
 
+  // A config written before modes existed is in watch mode, which is what it did.
+  let mode = defaults.mode;
+  if (isStillwatchMode(raw.mode)) mode = raw.mode;
+  else repaired = true;
+
   return {
-    config: { v: 1, port, retentionDays, authSecret, fingerprintKey, createdAt, install },
+    config: { v: 1, port, retentionDays, authSecret, fingerprintKey, createdAt, install, mode },
     repaired,
   };
 }

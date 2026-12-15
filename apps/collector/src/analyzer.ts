@@ -131,6 +131,7 @@ export class Analyzer {
       diff,
       gaps: store.getGaps(sessionId, { excludeSource: 'analysis' }),
       prior: store.getPriorContext(sessionId),
+      guardDecisions: store.getSessionGuard(sessionId).decisions,
       home: this.ctx.userHome,
       status: status.status,
       now,

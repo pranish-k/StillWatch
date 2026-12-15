@@ -152,6 +152,7 @@ export function detail(over: Partial<SessionDetail> = {}): SessionDetail {
     sensitiveAccess: [],
     stats: stats(),
     lastAssistantMessage: null,
+    guard: { modes: [], decisions: [] },
     ...over,
   };
 }

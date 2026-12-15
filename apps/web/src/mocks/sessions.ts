@@ -6,6 +6,7 @@ import type { StatusResponse } from '@stillwatch/schema';
 import { IMG_TAG, LONG_PATH, MARKDOWN, SCRIPT_TAG } from './adversarial';
 import { assemble, type MockSession } from './assemble';
 import { TimelineBuilder } from './builder';
+import { guarded } from './guarded';
 import { buildHighRisk, finding, HIGH_ID, RELATED_ID } from './highRisk';
 
 export const MEDIUM_ID = 'a3d8f1e2-7c4b-4a9e-b2d0-1f5e6c7a8b90';
@@ -424,6 +425,7 @@ export function buildSessions(now: number): MockSession[] {
     active(now),
     related(now),
     hostile(now),
+    guarded(now),
     ...LOW_TITLES.map((title, i) => low(now, i + 1, title)),
   ];
 }
@@ -454,8 +456,9 @@ export function buildStatus(now: number, sessions: MockSession[]): StatusRespons
       missing: ['PostToolBatch'],
       outdated: [],
       hookScriptOk: true,
-      claudeVersion: '2.1.318',
+      claudeVersion: '2.1.347',
       compatible: true,
+      guard: { mode: 'guard', hook: 'guard', matches: true },
     },
     lastEventAt: now - 8000,
     retentionDays: 30,

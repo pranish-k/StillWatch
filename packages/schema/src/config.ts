@@ -5,6 +5,7 @@
  * Files inside are mode 0600.
  */
 import { DEFAULT_PORT, DEFAULT_RETENTION_DAYS } from './constants';
+import { DEFAULT_STILLWATCH_MODE, type StillwatchMode } from './guard';
 import { randomToken } from './ids';
 import { joinPath } from './paths';
 
@@ -42,6 +43,8 @@ export type StillwatchConfig = {
   fingerprintKey: string;
   createdAt: number;
   install: InstallRecord | null;
+  /** `watch`, `guard`, or `strict`, set with `stillwatch mode`. */
+  mode: StillwatchMode;
 };
 
 export function createDefaultConfig(now: number): StillwatchConfig {
@@ -53,6 +56,7 @@ export function createDefaultConfig(now: number): StillwatchConfig {
     fingerprintKey: randomToken(32),
     createdAt: now,
     install: null,
+    mode: DEFAULT_STILLWATCH_MODE,
   };
 }
 

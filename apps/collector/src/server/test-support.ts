@@ -90,6 +90,7 @@ export function fakeConfig(): StillwatchConfig {
     fingerprintKey: randomBytes(32).toString('base64url'),
     createdAt: 0,
     install: null,
+    mode: 'watch',
   };
 }
 
@@ -116,6 +117,10 @@ export function fakeStore(overrides: Partial<Store> = {}): Store {
     getSnapshot: unexpected('getSnapshot'),
     addGap: unexpected('addGap'),
     getGaps: unexpected('getGaps'),
+    readSessionEventsAfter: unexpected('readSessionEventsAfter'),
+    addGuardDecision: unexpected('addGuardDecision'),
+    noteSessionModes: unexpected('noteSessionModes'),
+    getSessionGuard: unexpected('getSessionGuard'),
     saveAnalysis: unexpected('saveAnalysis'),
     setSessionStatus: unexpected('setSessionStatus'),
     markForAnalysis: unexpected('markForAnalysis'),
@@ -187,6 +192,7 @@ export function fakeDetail(id: string): SessionDetail {
     sensitiveAccess: [],
     stats: null,
     lastAssistantMessage: null,
+    guard: { modes: [], decisions: [] },
   };
 }
 
@@ -238,6 +244,7 @@ export function fakeDeps(
     getStatus: () => Promise.resolve(fakeStatus()),
     requestAnalysis: () => undefined,
     onSessionDeleted: () => undefined,
+    answerGuard: null,
     ...overrides,
     clock,
   };

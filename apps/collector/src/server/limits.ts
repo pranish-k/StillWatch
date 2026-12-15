@@ -16,6 +16,10 @@ export type ServerLimits = {
   /** Login exchanges allowed per window. */
   exchangeLimit: number;
   exchangeWindowMs: number;
+  /** Largest pending tool call the guard reads; a bigger one gets no decision. */
+  maxGuardBodyBytes: number;
+  /** Time allowed to receive a guard request body, inside Claude Code's 2 second hook timeout. */
+  guardBodyTimeoutMs: number;
 };
 
 export const DEFAULT_LIMITS: ServerLimits = {
@@ -26,6 +30,8 @@ export const DEFAULT_LIMITS: ServerLimits = {
   keepAliveTimeoutMs: 5_000,
   exchangeLimit: 20,
   exchangeWindowMs: 60_000,
+  maxGuardBodyBytes: 4 * 1024 * 1024,
+  guardBodyTimeoutMs: 1_000,
 };
 
 /** Largest accepted request header block. */

@@ -1645,6 +1645,47 @@ a.button:hover {
   width: 18px;
 }
 
+/* A call the guard asked about or refused: a second line under the summary. */
+.event-row.has-guard {
+  row-gap: 2px;
+}
+
+.event-guard {
+  overflow: hidden;
+  grid-column: 3 / -1;
+  color: var(--text-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guard-notice strong {
+  font-weight: 600;
+}
+
+.guard-reason {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.guard-summary {
+  margin-bottom: 10px;
+}
+
+.guard-row-reason {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.guard-meta {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
 /* Event detail */
 
 .detail {
@@ -2044,5 +2085,15 @@ a.button:hover {
   .event-row {
     grid-template-columns: 58px 16px minmax(0, 1fr) auto;
     gap: 8px;
+  }
+
+  /* A guard decision: tag and link on the first line, the long reason under them. */
+  .guard-row .row-body {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .guard-row .row-end {
+    margin-left: auto;
   }
 }

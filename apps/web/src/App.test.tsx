@@ -6,6 +6,7 @@ import { createApiClient } from './api/client';
 import { ServicesProvider } from './api/context';
 import { App } from './App';
 import { TOKEN_STORAGE_KEY, createAuthStore } from './auth/auth';
+import { GUARDED_ID } from './mocks/guarded';
 import { HIGH_ID } from './mocks/highRisk';
 import { MOCK_TOKEN, createMockServer, type MockOptions } from './mocks/mockFetch';
 import { HOSTILE_ID } from './mocks/sessions';
@@ -76,7 +77,7 @@ describe('session queue', () => {
     const rows = within(list).getAllByRole('link');
     expect(rows[0]?.textContent).toBe('Fix login timeout');
     expect(rows[1]?.textContent).toBe('Add rate limiting to the public API');
-    expect(screen.getByText('30 sessions')).toBeTruthy();
+    expect(screen.getByText('31 sessions')).toBeTruthy();
   });
 
   it('filters by risk through the URL', async () => {
@@ -182,6 +183,39 @@ describe('session page', () => {
     expect(within(list).queryByText('Fix login timeout')).toBeNull();
   });
 
+  it('shows what the guard asked and refused, in the report and on the timeline', async () => {
+    const user = userEvent.setup();
+    renderApp(`/sessions/${GUARDED_ID}`);
+    const guard = await screen.findByRole('region', { name: /Guard/ });
+    expect(
+      within(guard).getByText(
+        'Stillwatch ran this session in guard mode and strict mode. The guard asked before 4 calls and refused 1 call.',
+      ),
+    ).toBeTruthy();
+    expect(within(guard).getByText(/: you declined\./)).toBeTruthy();
+    expect(within(guard).getByText(/: you approved\./)).toBeTruthy();
+    expect(within(guard).getByText(/: it did not run\./)).toBeTruthy();
+    expect(
+      within(guard).getByText(/: ran without a prompt because of bypassPermissions\./),
+    ).toBeTruthy();
+    expect(within(guard).getAllByText('Refused')).toHaveLength(1);
+
+    await user.click(screen.getByRole('link', { name: /Timeline/ }));
+    const list = await screen.findByRole('list', { name: 'Events, oldest first' });
+    expect(within(list).getAllByText('Asked')).toHaveLength(4);
+    const row = within(list).getByText('Refused').closest('li');
+    if (row === null) throw new Error('refused row not found');
+    expect(within(row).getByText(/Stillwatch refused this: it did not run/)).toBeTruthy();
+    await user.click(within(row).getByRole('link'));
+    const detail = await screen.findByRole('complementary');
+    expect(within(detail).getByText('Stillwatch refused this')).toBeTruthy();
+    expect(
+      within(detail).getByText(
+        'Stillwatch: this turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('shows a clear message for a session that does not exist', async () => {
     renderApp('/sessions/missing');
     expect(await screen.findByText(/no longer exists/)).toBeTruthy();
@@ -195,6 +229,7 @@ describe('status page', () => {
     expect(within(hooks).getByText('Needs attention')).toBeTruthy();
     const code = document.querySelector('.warnings code');
     expect(code?.textContent).toBe('stillwatch install');
+    expect(within(hooks).getByText('Guard')).toBeTruthy();
   });
 });
 

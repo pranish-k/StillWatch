@@ -47,6 +47,7 @@ import type {
   CaptureGap,
   EventFacts,
   GapSource,
+  GuardDecisionRecord,
   NormalizedEvent,
   PriorContext,
   Redaction,
@@ -55,12 +56,15 @@ import type {
   SessionListResponse,
   SessionRecord,
   SessionSnapshot,
+  SessionGuard,
   SessionStatus,
+  StillwatchMode,
   StoredEvent,
 } from '@stillwatch/schema';
 import * as analysis from './analysis';
 import { Connection, copyDatabase as copyDb } from './connection';
 import * as events from './events';
+import * as guard from './guard';
 import { insertEvents as ingest } from './ingest';
 import * as maintenance from './maintenance';
 import * as sessions from './sessions';
@@ -72,7 +76,7 @@ export { MAX_EVENT_PAGE } from './events';
 export { MAX_SESSION_PAGE } from './sessions';
 
 /** Current database schema version (PRAGMA user_version). */
-export const DB_SCHEMA_VERSION = 2;
+export const DB_SCHEMA_VERSION = 3;
 
 export type InsertEventInput = {
   /** Already redacted and truncated. */
@@ -126,6 +130,14 @@ export type Store = {
   /** Gaps for a session (or global gaps when `sessionId` is null), oldest first. */
   getGaps(sessionId: string | null, options?: { excludeSource?: GapSource }): CaptureGap[];
 
+  // Guard
+  /** Stores one guard decision (already redacted). Idempotent by id. */
+  addGuardDecision(record: GuardDecisionRecord): void;
+  /** Notes that these sessions ran in `mode`; the first time per session and mode is kept. */
+  noteSessionModes(sessionIds: readonly string[], mode: StillwatchMode, at: number): void;
+  /** The session's modes and guard decisions, each with its outcome worked out from the events. */
+  getSessionGuard(sessionId: string): SessionGuard;
+
   // Analysis
   /** Replaces all derived rows for the session in one transaction (findings, file changes, artifacts, links where target = session, domains, MCP servers, analysis gaps, stats). */
   saveAnalysis(sessionId: string, result: AnalysisResult, meta: AnalysisMeta): void;
@@ -152,6 +164,14 @@ export type Store = {
    * damaged row hide a whole session.
    */
   readSessionEvents(sessionId: string): { events: StoredEvent[]; malformed: number };
+  /**
+   * Events stored after `afterSeq`, in insertion order, skipping and counting
+   * rows that cannot be read. `maxSeq` is the highest seq read, or `afterSeq`.
+   */
+  readSessionEventsAfter(
+    sessionId: string,
+    afterSeq: number,
+  ): { events: StoredEvent[]; malformed: number; maxSeq: number };
   /** Page of events in display order. The cursor is opaque. */
   listEvents(
     sessionId: string,
@@ -204,6 +224,13 @@ export function openStore(options: StoreOptions): Store {
     },
     getGaps: (sessionId, gapOptions) =>
       sessions.getGaps(conn, sessionId, gapOptions?.excludeSource ?? null),
+    addGuardDecision: (record) => {
+      guard.addGuardDecision(conn, record);
+    },
+    noteSessionModes: (sessionIds, mode, at) => {
+      guard.noteSessionModes(conn, sessionIds, mode, at);
+    },
+    getSessionGuard: (sessionId) => guard.getSessionGuard(conn, sessionId),
     saveAnalysis: (sessionId, result, meta) => {
       analysis.saveAnalysis(conn, sessionId, result, meta, now);
     },
@@ -220,6 +247,8 @@ export function openStore(options: StoreOptions): Store {
     getSessionDetail: (id) => sessions.getSessionDetail(conn, id),
     getSessionEvents: (sessionId) => events.getSessionEvents(conn, sessionId),
     readSessionEvents: (sessionId) => events.readSessionEvents(conn, sessionId),
+    readSessionEventsAfter: (sessionId, afterSeq) =>
+      events.readSessionEventsAfter(conn, sessionId, afterSeq),
     listEvents: (sessionId, listOptions) => events.listEvents(conn, sessionId, listOptions),
     getEvent: (id) => events.getEvent(conn, id),
     findingIdsByEvent: (sessionId) => analysis.findingIdsByEvent(conn, sessionId),

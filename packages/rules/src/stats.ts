@@ -8,7 +8,8 @@ export function buildStats(ctx: RuleContext): SessionStats {
   for (const g of ctx.calls) {
     if (g.pre === null && g.post === null && g.failure === null) continue;
     byCategory[g.category] = (byCategory[g.category] ?? 0) + 1;
-    if (g.category === 'shell') commands += 1;
+    // A command counts as run unless it was denied or the guard stopped it.
+    if (g.category === 'shell' && g.effective) commands += 1;
   }
   const read = new Set<string>();
   const written = new Set<string>();

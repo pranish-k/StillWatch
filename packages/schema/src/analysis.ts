@@ -6,6 +6,7 @@
 import type { NormalizedEvent } from './events';
 import type { EventFacts } from './facts';
 import type { Finding, RiskLevel } from './findings';
+import type { GuardDecisionRecord } from './guard';
 import type { Redaction } from './redaction';
 import type {
   Artifact,
@@ -63,6 +64,11 @@ export type AnalysisInput = {
   /** Gaps recorded during capture and import (not by earlier analysis runs). */
   gaps: CaptureGap[];
   prior: PriorContext;
+  /**
+   * What the guard asked about or refused in this session. A call it stopped
+   * did not run, so its facts do not count as effects.
+   */
+  guardDecisions: GuardDecisionRecord[];
   /** The user's home directory, for path classification. */
   home: string;
   /** Status as determined by the collector for this run. */

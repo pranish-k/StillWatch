@@ -14,6 +14,8 @@ export type PipelineOptions = {
   now?: () => number;
   logger?: Logger;
   gitBinary?: string;
+  /** How long the guard may take before it answers no decision. Tests shorten it. */
+  guardBudgetMs?: number;
   /** Overrides for TIMING values. */
   timing?: Partial<{
     snapshotFreshMs: number;

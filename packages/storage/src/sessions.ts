@@ -27,6 +27,7 @@ import type {
 import type { SQLInputValue } from 'node:sqlite';
 import type { Connection } from './connection';
 import { clampLimit, decodeCursor, encodeCursor } from './cursor';
+import { getSessionGuard } from './guard';
 import { json, jsonOrNull, num, numOrNull, text, textOrNull, type Row } from './rows';
 
 /** Largest page `listSessions` returns. */
@@ -334,5 +335,6 @@ export function getSessionDetail(conn: Connection, id: string): SessionDetail | 
     sensitiveAccess: json<SensitiveAccess[]>(row, 'sensitive_access'),
     stats: jsonOrNull<SessionStats>(row, 'stats'),
     lastAssistantMessage: textOrNull(row, 'last_assistant_message'),
+    guard: getSessionGuard(conn, id),
   };
 }

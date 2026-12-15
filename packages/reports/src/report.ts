@@ -20,6 +20,7 @@ import type {
   SessionReport,
 } from '@stillwatch/schema';
 import { compareStrings } from './format';
+import { buildGuardSection } from './guard';
 import { agentName, artifactIsFile, gapSeverityRank, riskLabel, statusLabel } from './labels';
 import {
   activitySentence,
@@ -282,6 +283,7 @@ export function buildSessionReport(
     agentReported: message === '' ? null : message,
     subagents,
     limits: [...REPORT_LIMITS],
+    guard: buildGuardSection(detail.guard),
   };
 }
 

@@ -4,6 +4,7 @@
 import type { Server } from 'node:http';
 import type { StatusResponse, StillwatchConfig } from '@stillwatch/schema';
 import type { Store } from '@stillwatch/storage';
+import type { GuardHookResponse } from '../guard-endpoint';
 import type { Logger } from '../types';
 
 export type ServerDeps = {
@@ -24,6 +25,11 @@ export type ServerDeps = {
   requestAnalysis: (sessionId: string) => void;
   /** Called after a session is deleted through the API. */
   onSessionDeleted: (sessionId: string) => void;
+  /**
+   * Answers `POST /hook/pre-tool-use` for one request body (UTF-8 JSON text).
+   * Implemented by the collector core; `null` answers every request with no decision.
+   */
+  answerGuard: ((body: string) => Promise<GuardHookResponse>) | null;
 };
 
 export type HttpServerHandle = {

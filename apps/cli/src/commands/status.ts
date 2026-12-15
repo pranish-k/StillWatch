@@ -117,6 +117,11 @@ export async function gatherStatus(ctx: Ctx): Promise<StatusJson> {
         `${plural(hooks.outdated.length, 'hook event')} set up by an older version (${hooks.outdated.join(', ')}), so the hooks may not restart the collector. Run 'stillwatch install' again.`,
       );
     }
+    if (!hooks.guard.matches) {
+      warnings.push(
+        `The guard hook in ${ctx.path(record.settingsPath)} does not match ${hooks.guard.mode} mode (found: ${hooks.guard.hook}). Run 'stillwatch mode ${hooks.guard.mode}' to fix it.`,
+      );
+    }
     if (!hooks.hookScriptOk) {
       warnings.push(
         `The hook script ${ctx.path(record.hookScript)} is missing or not Stillwatch's. Run 'stillwatch install' again.`,
@@ -139,7 +144,11 @@ export async function gatherStatus(ctx: Ctx): Promise<StatusJson> {
       `Claude Code ${hooks.claudeVersion} is older than ${MIN_CLAUDE_CODE_VERSION}; hooks will not run. Update Claude Code.`,
     );
   }
-  if (!collector.running && record !== null) {
+  if (!collector.running && record !== null && hooks.guard.mode === 'strict') {
+    warnings.push(
+      "Strict mode is on and the collector is not running, so Claude Code blocks guarded calls until it starts. Run 'stillwatch start'.",
+    );
+  } else if (!collector.running && record !== null) {
     warnings.push(
       spool.pending > 0
         ? `The collector is not running and ${plural(spool.pending, 'event')} ${spool.pending === 1 ? 'waits' : 'wait'} in the spool. Run 'stillwatch start'.`
@@ -186,6 +195,15 @@ export async function statusCommand(ctx: Ctx, args: string[]): Promise<number> {
   if (h.settingsPath !== null) {
     lines.push([h.hookScriptOk, 'Hook script', h.hookScriptOk ? 'ok' : 'missing or changed']);
   }
+  lines.push([
+    h.settingsPath === null ? null : h.guard.matches,
+    'Mode',
+    !h.guard.matches
+      ? `${h.guard.mode}, but the guard hook does not match (found: ${h.guard.hook})`
+      : h.guard.mode === 'watch'
+        ? 'watch (observe only)'
+        : `${h.guard.mode}, guard hook installed`,
+  ]);
   lines.push([
     h.compatible,
     'Claude Code',

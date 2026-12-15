@@ -1679,6 +1679,18 @@ a.button:hover {
   overflow-wrap: anywhere;
 }
 
+/* A refused call that ran anyway: the guard was not working, so say why it matters. */
+.guard-row-note,
+.guard-note {
+  display: block;
+  color: var(--high);
+  font-weight: 600;
+}
+
+.guard-note {
+  margin-top: 4px;
+}
+
 .guard-meta {
   display: block;
   margin-top: 6px;

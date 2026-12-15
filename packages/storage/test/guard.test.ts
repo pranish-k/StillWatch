@@ -69,6 +69,19 @@ describe('guard decisions', () => {
       pre('bypass'),
       item(ev('tool.post', {}, { ts: 5_100, tool: tool('Bash', 'bypass') })),
       pre('refused'),
+      pre('refusedRan'),
+      item(ev('tool.post', {}, { ts: 5_100, tool: tool('Bash', 'refusedRan') })),
+      pre('refusedFailed'),
+      item(
+        ev(
+          'tool.failure',
+          {},
+          {
+            ts: 5_100,
+            tool: tool('Bash', 'refusedFailed', { isInterrupt: false }),
+          },
+        ),
+      ),
     ]);
     store.addGuardDecision(decision({ id: '1', toolUseId: 'ran' }));
     store.addGuardDecision(decision({ id: '2', toolUseId: 'failed' }));
@@ -78,6 +91,9 @@ describe('guard decisions', () => {
       decision({ id: '5', toolUseId: 'bypass', permissionMode: 'bypassPermissions' }),
     );
     store.addGuardDecision(decision({ id: '6', toolUseId: 'refused', decision: 'deny' }));
+    // A refusal followed by a result never reached Claude Code: the call ran anyway.
+    store.addGuardDecision(decision({ id: '7', toolUseId: 'refusedRan', decision: 'deny' }));
+    store.addGuardDecision(decision({ id: '8', toolUseId: 'refusedFailed', decision: 'deny' }));
     const outcomes = store.getSessionGuard(SID).decisions.map((d) => [d.id, d.outcome]);
     expect(outcomes).toEqual([
       ['1', 'approved'],
@@ -86,6 +102,8 @@ describe('guard decisions', () => {
       ['4', 'declined'],
       ['5', 'bypassed'],
       ['6', 'refused'],
+      ['7', 'ran_anyway'],
+      ['8', 'ran_anyway'],
     ]);
   });
 

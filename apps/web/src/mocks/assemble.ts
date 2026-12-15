@@ -5,6 +5,7 @@
 import {
   GUARD_OUTCOME_LABEL,
   guardDecisionLine,
+  guardOutcomeNote,
   guardReasonText,
   guardSummary,
   REPORT_VERSION,
@@ -104,6 +105,7 @@ function reportGuard(guard: SessionGuard): ReportGuard | null {
       reason: guardReasonText(d.reason),
       outcome: d.outcome,
       outcomeLabel: GUARD_OUTCOME_LABEL[d.outcome],
+      outcomeNote: guardOutcomeNote(d.outcome),
       at: d.at,
     })),
   };

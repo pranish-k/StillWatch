@@ -177,12 +177,22 @@ export type GuardDecisionRecord = {
  * What happened to a call after the guard's decision, worked out from later events:
  * `approved`: the guard asked and the call ran, so the user approved it.
  * `declined`: the guard asked and the call never ran.
- * `refused`: the guard refused the call, so it did not run.
+ * `refused`: the guard refused the call, and it did not run.
+ * `ran_anyway`: the guard refused the call, and it ran all the same, so the
+ * refusal never reached Claude Code: another program sent the call to the
+ * guard, or the guard's hook was missing or bypassed.
  * `bypassed`: the guard asked, and the call ran without a prompt because the
  * session was in `bypassPermissions` mode, where Claude Code ignores `ask`.
  * `pending`: nothing has happened to the call yet.
  */
-export const GUARD_OUTCOMES = ['approved', 'declined', 'refused', 'bypassed', 'pending'] as const;
+export const GUARD_OUTCOMES = [
+  'approved',
+  'declined',
+  'refused',
+  'ran_anyway',
+  'bypassed',
+  'pending',
+] as const;
 export type GuardOutcome = (typeof GUARD_OUTCOMES)[number];
 
 export type GuardDecisionView = GuardDecisionRecord & {
@@ -214,7 +224,7 @@ export function guardOutcome(
   record: Pick<GuardDecisionRecord, 'decision' | 'permissionMode'>,
   evidence: GuardCallEvidence,
 ): GuardOutcome {
-  if (record.decision === 'deny') return 'refused';
+  if (record.decision === 'deny') return evidence.ran ? 'ran_anyway' : 'refused';
   if (evidence.ran) return record.permissionMode === 'bypassPermissions' ? 'bypassed' : 'approved';
   if (evidence.denied || evidence.movedOn) return 'declined';
   return 'pending';
@@ -231,9 +241,31 @@ export const GUARD_OUTCOME_LABEL: Readonly<Record<GuardOutcome, string>> = {
   approved: 'you approved',
   declined: 'you declined',
   refused: 'it did not run',
+  ran_anyway: 'it ran anyway',
   bypassed: 'ran without a prompt because of bypassPermissions',
   pending: 'waiting for an answer',
 };
+
+/**
+ * Why a refused call that ran matters, for reports and the dashboard: the
+ * refusal did not come from a working guard.
+ */
+export const GUARD_RAN_ANYWAY_NOTE =
+  "The call ran although Stillwatch refused it, so the refusal never reached Claude Code: another program sent this call to the guard, or the guard's hook was missing or bypassed.";
+
+/** The note a decision's outcome needs in a report, or `null`. */
+export function guardOutcomeNote(outcome: GuardOutcome): string | null {
+  return outcome === 'ran_anyway' ? GUARD_RAN_ANYWAY_NOTE : null;
+}
+
+/** The dashboard's short tag for a decision: a refused call that ran says so. */
+export function guardTagLabel(
+  decision: GuardDecision['decision'],
+  outcome: GuardOutcome,
+): 'Asked' | 'Refused' | 'Ran anyway' {
+  if (outcome === 'ran_anyway') return 'Ran anyway';
+  return decision === 'deny' ? 'Refused' : 'Asked';
+}
 
 /** How the CLI, reports, and dashboard name each mode. */
 export const MODE_LABEL: Readonly<Record<StillwatchMode, string>> = {
@@ -293,11 +325,15 @@ export function guardSummary(guard: SessionGuard): string | null {
   const ran = `Stillwatch ran this session in ${modes.map((m) => `${m} mode`).join(', then ')}.`;
   const asked = decisions.filter((d) => d.decision === 'ask').length;
   const refused = decisions.length - asked;
+  const ranAnyway = decisions.filter((d) => d.outcome === 'ran_anyway').length;
   const did = [
     ...(asked > 0 ? [`asked before ${calls(asked)}`] : []),
     ...(refused > 0 ? [`refused ${calls(refused)}`] : []),
   ];
-  return did.length > 0
-    ? `${ran} The guard ${did.join(' and ')}.`
-    : `${ran} The guard did not need to ask about any call.`;
+  if (did.length === 0) return `${ran} The guard did not need to ask about any call.`;
+  const anyway =
+    ranAnyway > 0
+      ? ` ${ranAnyway === 1 ? 'One refused call' : `${String(ranAnyway)} refused calls`} ran anyway.`
+      : '';
+  return `${ran} The guard ${did.join(' and ')}.${anyway}`;
 }

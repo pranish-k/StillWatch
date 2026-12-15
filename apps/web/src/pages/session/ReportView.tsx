@@ -1,8 +1,9 @@
-import type {
-  ReportFinding,
-  RiskLevel,
-  SessionDetailResponse,
-  SessionStats,
+import {
+  guardTagLabel,
+  type ReportFinding,
+  type RiskLevel,
+  type SessionDetailResponse,
+  type SessionStats,
 } from '@stillwatch/schema';
 import type { ReactNode } from 'react';
 import { count, duration } from '../../lib/format';
@@ -504,10 +505,13 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
                     <span
                       className={`tag ${decision.decision === 'deny' ? 'tag-bad' : 'tag-warn'}`}
                     >
-                      {decision.decision === 'deny' ? 'Refused' : 'Asked'}
+                      {guardTagLabel(decision.decision, decision.outcome)}
                     </span>
                     <span className="row-body">
                       <MarkedText text={`${decision.label}: ${decision.outcomeLabel}.`} />
+                      {decision.outcomeNote !== null ? (
+                        <span className="row-detail guard-row-note">{decision.outcomeNote}</span>
+                      ) : null}
                       <span className="row-detail guard-row-reason">
                         <MarkedText text={decision.reason} />
                       </span>

@@ -249,6 +249,8 @@ export function renderMarkdownReport(report: SessionReport): string {
       ...capped(guard.decisions, CAP.guard, 'decision', (d) => {
         return [
           `- ${mdText(d.label, 300)}: ${mdText(d.outcomeLabel, 100)}.`,
+          // A refused call that ran means the guard was not working: warn before the reason.
+          ...(d.outcomeNote === null ? [] : [`  Warning: ${mdText(d.outcomeNote, 400)}`]),
           `  ${mdText(d.reason, 1_000)}`,
         ];
       }),

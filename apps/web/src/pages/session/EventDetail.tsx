@@ -1,5 +1,6 @@
 import {
   GUARD_DECISION_LABEL,
+  guardOutcomeNote,
   guardReasonText,
   GUARD_OUTCOME_LABEL,
   MAIN_AGENT_ID,
@@ -48,12 +49,14 @@ function factsCount(event: EventView): number {
 
 function GuardNotice({ guard }: { guard: GuardDecisionView }) {
   const refused = guard.decision === 'deny';
+  const note = guardOutcomeNote(guard.outcome);
   return (
     <div className={`notice ${refused ? 'notice-error' : 'notice-warn'} guard-notice`}>
       <Icon name="lock" />
       <span>
         <strong>{GUARD_DECISION_LABEL[guard.decision]}</strong>
         {`: ${GUARD_OUTCOME_LABEL[guard.outcome]}.`}
+        {note !== null ? <span className="guard-note">{note}</span> : null}
         <span className="guard-reason">
           <MarkedText text={guardReasonText(guard.reason)} />
         </span>

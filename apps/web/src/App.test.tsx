@@ -189,7 +189,7 @@ describe('session page', () => {
     const guard = await screen.findByRole('region', { name: /Guard/ });
     expect(
       within(guard).getByText(
-        'Stillwatch ran this session in guard mode, then strict mode. The guard asked before 4 calls and refused 1 call.',
+        'Stillwatch ran this session in guard mode, then strict mode. The guard asked before 4 calls and refused 2 calls. One refused call ran anyway.',
       ),
     ).toBeTruthy();
     expect(within(guard).getByText('Asked before a Bash call: you declined.')).toBeTruthy();
@@ -205,10 +205,15 @@ describe('session page', () => {
       within(guard).getByText(/: ran without a prompt because of bypassPermissions\./),
     ).toBeTruthy();
     expect(within(guard).getAllByText('Refused')).toHaveLength(1);
+    // A refused call that ran means the guard was not working: it stands out.
+    expect(within(guard).getByText('Refused a Bash call: it ran anyway.')).toBeTruthy();
+    expect(within(guard).getByText('Ran anyway').className).toContain('tag-bad');
+    expect(within(guard).getByText(/the refusal never reached Claude Code/)).toBeTruthy();
 
     await user.click(screen.getByRole('link', { name: /Timeline/ }));
     const list = await screen.findByRole('list', { name: 'Events, oldest first' });
     expect(within(list).getAllByText('Asked')).toHaveLength(4);
+    expect(within(list).getAllByText('Ran anyway')).toHaveLength(1);
     const row = within(list).getByText('Refused').closest('li');
     if (row === null) throw new Error('refused row not found');
     expect(row.querySelector('.event-guard')?.textContent).toBe(

@@ -3,6 +3,8 @@
 export type CronEntry = {
   /** Line number, from 1. */
   line: number;
+  /** The whole line, with its schedule. */
+  text: string;
   command: string;
   /** What cron gives the command: the text after its first unescaped "%". */
   stdin: string;
@@ -28,7 +30,7 @@ export function cronEntries(text: string, withUser: boolean): CronEntry[] {
     if (withUser) command = /^\S+[ \t]+(.+)$/.exec(command ?? '')?.[1];
     if (command === undefined) continue;
     const { before, after } = splitPercent(command);
-    entries.push({ line: index + 1, command: before, stdin: after, env: { ...env } });
+    entries.push({ line: index + 1, text: line, command: before, stdin: after, env: { ...env } });
   }
   return entries;
 }

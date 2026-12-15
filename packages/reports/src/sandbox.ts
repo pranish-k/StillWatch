@@ -19,6 +19,7 @@ import {
   type SandboxRunRecord,
   type SandboxRunResult,
   type SandboxWarningKind,
+  UNKNOWN_ORIGIN_NOTE,
 } from '@stillwatch/schema';
 import { countOf, joinList } from './format';
 import { cleanLine } from './text';
@@ -218,9 +219,11 @@ export function reportSandboxRun(
   const all = sandboxLines(result);
   const incomplete = incompleteText(result);
   const quiet = !all.some((line) => line.notable || line.text.startsWith('Tried to contact'));
-  const notes = [stateNote(run.state), missingNote(run.missing, base, home)].filter(
-    (note) => note !== null,
-  );
+  const notes = [
+    run.origin === 'unknown' ? UNKNOWN_ORIGIN_NOTE : null,
+    stateNote(run.state),
+    missingNote(run.missing, base, home),
+  ].filter((note) => note !== null);
   const entry = result.item.entry === null ? '' : ` (${result.item.entry})`;
   return {
     id: run.id,

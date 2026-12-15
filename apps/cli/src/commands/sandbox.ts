@@ -8,7 +8,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { createRedactor } from '@stillwatch/redaction';
-import { sandboxKindInText, type SandboxRunRecord } from '@stillwatch/schema';
+import { sandboxKindInText, UNKNOWN_ORIGIN_NOTE, type SandboxRunRecord } from '@stillwatch/schema';
 import { evaluateSelfCheck, selfCheckItem, type SandboxItem } from '@stillwatch/sandbox';
 import { CliError, parse, positiveInt, UsageError } from '../args';
 import {
@@ -165,15 +165,20 @@ async function runSession(ctx: Ctx, args: string[], signal: AbortSignal): Promis
     ctx.out('This session left nothing behind that can run later.');
     return 0;
   }
+  const [short, count] = [clean(session.id).slice(0, 8), plural(items.length, 'item')];
+  const unsure = items.some(({ item }) => item.origin === 'unknown');
   ctx.out(
-    `Session ${clean(session.id).slice(0, 8)} left ${plural(items.length, 'item')} that can run later:`,
+    unsure
+      ? `Session ${short} left ${count} that can run later, or changed the file they are in:`
+      : `Session ${short} left ${count} that can run later:`,
   );
   for (const [index, { item, input }] of items.entries()) {
     const why = 'skipped' in input ? s.dim(` - skipped: ${show(input.skipped)}`) : '';
     ctx.out(
-      `  ${String(index + 1).padStart(2)}  ${name(item)}, ${sandboxKindInText(item.kind)}${why}`,
+      `  ${String(index + 1).padStart(2)}  ${name(item)}, ${sandboxKindInText(item.kind)}${item.origin === 'unknown' ? ' *' : ''}${why}`,
     );
   }
+  if (unsure) ctx.out(`  * ${UNKNOWN_ORIGIN_NOTE}`);
   ctx.out('');
 
   const picked = chosen === null ? items : items.slice(chosen - 1, chosen);
@@ -222,6 +227,7 @@ async function runSession(ctx: Ctx, args: string[], signal: AbortSignal): Promis
           .digest('hex'),
         path: redactor.redactString(item.source.path).value,
         state: item.state,
+        origin: item.origin,
         missing: input.missing.map((file) => redactor.redactString(file).value),
         result,
       };

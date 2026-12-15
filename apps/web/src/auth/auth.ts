@@ -2,11 +2,16 @@
  * Sign-in state, kept outside React so the API client and the UI share it.
  *
  * `stillwatch open` adds a single-use `?login=` value to the dashboard URL.
- * `start` exchanges it for a bearer token exactly once (also under React
- * StrictMode), stores the token, and removes the value from the address bar.
+ * `start` exchanges it for a bearer token exactly once per page load (also
+ * under React StrictMode), stores the token, and then removes the value from
+ * the address bar.
+ *
+ * A browser can load the same link twice, so a link that no longer works says
+ * nothing about a token stored earlier: the collector decides whether that
+ * token is still valid.
  */
 import { LOGIN_QUERY_PARAM, type AuthExchangeResponse } from '@stillwatch/schema';
-import { UnreachableError } from '../api/errors';
+import { ApiError, UnreachableError } from '../api/errors';
 import { readStorage, writeStorage } from '../lib/storage';
 
 export const TOKEN_STORAGE_KEY = 'stillwatch.token';
@@ -19,12 +24,18 @@ export type AuthState =
   | { kind: 'signed_out'; reason: SignedOutReason }
   | { kind: 'unreachable' };
 
+export type SignInCalls = {
+  exchange(login: string): Promise<AuthExchangeResponse>;
+  /** Any authenticated request: rejects with a 401 `ApiError` when the stored token is refused. */
+  checkToken(): Promise<unknown>;
+};
+
 export type AuthStore = {
   getState(): AuthState;
   subscribe(listener: () => void): () => void;
   token(): string | null;
   /** Consumes a login value in the URL, if any. Safe to call more than once. */
-  start(exchange: (login: string) => Promise<AuthExchangeResponse>): Promise<void>;
+  start(calls: SignInCalls): Promise<void>;
   handleUnauthorized(): void;
   handleUnreachable(): void;
   /** Leaves the unreachable state so pages try again. */
@@ -47,28 +58,47 @@ export function createAuthStore(): AuthStore {
       : { kind: 'signed_in' };
   }
 
-  async function run(exchange: (login: string) => Promise<AuthExchangeResponse>): Promise<void> {
-    const url = new URL(window.location.href);
-    const login = url.searchParams.get(LOGIN_QUERY_PARAM);
+  /** The state after a login link failed: the stored token, if any, still counts. */
+  async function stateWithoutLink(calls: SignInCalls): Promise<AuthState> {
+    if (readStorage(TOKEN_STORAGE_KEY) !== null) {
+      try {
+        await calls.checkToken();
+        return { kind: 'signed_in' };
+      } catch (error) {
+        if (error instanceof UnreachableError) return { kind: 'unreachable' };
+        // Only a refusal ends the sign-in; pages show other errors themselves.
+        if (!(error instanceof ApiError && error.status === 401)) return { kind: 'signed_in' };
+        writeStorage(TOKEN_STORAGE_KEY, null);
+      }
+    }
+    return { kind: 'signed_out', reason: 'link_failed' };
+  }
+
+  async function signIn(login: string, calls: SignInCalls): Promise<AuthState> {
+    try {
+      const response = await calls.exchange(login);
+      writeStorage(TOKEN_STORAGE_KEY, response.token);
+      return { kind: 'signed_in' };
+    } catch (error) {
+      if (error instanceof UnreachableError) return { kind: 'unreachable' };
+      return stateWithoutLink(calls);
+    }
+  }
+
+  async function run(calls: SignInCalls): Promise<void> {
+    const login = new URL(window.location.href).searchParams.get(LOGIN_QUERY_PARAM);
     if (login === null) {
       set(initialState());
       return;
     }
-    // Remove the single-use value first, so it never stays in history.
+    const next = await signIn(login, calls);
+    // Only now remove the single-use value, so it does not stay in history.
+    // Some browsers reload the original address when a page changes it right
+    // after loading; by now the token is stored, so the reload stays signed in.
+    const url = new URL(window.location.href);
     url.searchParams.delete(LOGIN_QUERY_PARAM);
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    try {
-      const response = await exchange(login);
-      writeStorage(TOKEN_STORAGE_KEY, response.token);
-      set({ kind: 'signed_in' });
-    } catch (error) {
-      if (error instanceof UnreachableError) {
-        set({ kind: 'unreachable' });
-        return;
-      }
-      writeStorage(TOKEN_STORAGE_KEY, null);
-      set({ kind: 'signed_out', reason: 'link_failed' });
-    }
+    set(next);
   }
 
   return {
@@ -78,8 +108,8 @@ export function createAuthStore(): AuthStore {
       return () => listeners.delete(listener);
     },
     token: () => readStorage(TOKEN_STORAGE_KEY),
-    start(exchange) {
-      started ??= run(exchange);
+    start(calls) {
+      started ??= run(calls);
       return started;
     },
     handleUnauthorized() {

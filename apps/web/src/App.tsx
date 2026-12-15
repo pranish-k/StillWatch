@@ -111,7 +111,10 @@ export function App() {
   const route = useRoute();
 
   useEffect(() => {
-    void auth.start((login) => api.exchange(login));
+    void auth.start({
+      exchange: (login) => api.exchange(login),
+      checkToken: () => api.listSessions({ limit: 1 }, null),
+    });
   }, [auth, api]);
 
   useEffect(() => {

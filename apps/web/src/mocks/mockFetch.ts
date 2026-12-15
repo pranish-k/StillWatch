@@ -25,6 +25,8 @@ export type MockOptions = {
   now?: number;
   /** Tokens the mock accepts. Default: any non-empty token. */
   validToken?: (token: string) => boolean;
+  /** How the login exchange answers. `used`: the link was used or expired. `offline`: no answer. */
+  exchange?: 'ok' | 'used' | 'offline';
 };
 
 export type MockServer = {
@@ -158,6 +160,10 @@ export function createMockServer(options: MockOptions = {}): MockServer {
     await delay(options.latencyMs ?? 0, init.signal);
     if (scenario === 'offline') throw new TypeError('Failed to fetch');
     if (url.pathname === '/api/auth/exchange' && method === 'POST') {
+      if (options.exchange === 'offline') throw new TypeError('Failed to fetch');
+      if (options.exchange === 'used') {
+        return fail(401, 'unauthorized', 'Login link is invalid, expired, or already used');
+      }
       return json({ token: MOCK_TOKEN, expiresAt: Date.now() + 30 * 24 * 3600_000 });
     }
     const token = auth?.startsWith('Bearer ') === true ? auth.slice(7) : '';

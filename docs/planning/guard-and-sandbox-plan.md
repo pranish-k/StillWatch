@@ -185,7 +185,9 @@ That build is the only network use, and Docker makes it, not Stillwatch, on an e
 - Code that checks whether it runs in a sandbox, waits longer than 30 seconds, or needs a real server answer can hide what it does.
 - The container is Linux, so macOS-only binaries in a launch agent cannot run; scripts can.
 - On Linux, Docker shares the kernel with the host, which is a weaker boundary than the virtual machine Docker uses on macOS.
-  Stillwatch will say so, and use gVisor (`runsc`) when it is installed.
+  `stillwatch sandbox setup` says so on Linux.
+  Stillwatch does not use gVisor (`runsc`): it starts its containers with Docker's default runtime, also when gVisor is installed.
+  An earlier version of this plan said that it would; whether `strace` and the pretend network work under gVisor is not tested.
 - Without TLS interception, only the host name of an HTTPS request is seen, not its content.
   Intercepting it with a certificate trusted inside the container is a later step.
 

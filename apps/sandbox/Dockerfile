@@ -20,11 +20,13 @@ RUN rm -f /etc/apt/sources.list.d/* \
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-# npm would look for its own updates, which is not something the item did.
+# npm would look for its own updates, which is not something the item did. And it would ask
+# a registry that cannot answer again and again, until the run's time is over.
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
   && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
   && mkdir -p /usr/local/etc \
   && printf '%s\n' 'update-notifier=false' 'audit=false' 'fund=false' 'logs-max=0' \
+    'fetch-retries=0' \
     > /usr/local/etc/npmrc
 
 # The item runs as `dev`. Its id is far from the ids real users get, so on native Linux

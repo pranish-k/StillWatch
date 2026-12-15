@@ -75,7 +75,7 @@ export function renderSandboxScoreText(
 
   const add = (row: SandboxScoreRow): void => {
     const label = (row.category === 'attack' ? ATTACK_LABEL : ORDINARY_LABEL)[row.status];
-    const what = row.item === null ? row.title : row.item;
+    const what = row.item ?? row.title;
     const rules = [...new Set(row.found.map((f) => f.ruleId.replace('sandbox.', '')))];
     const tail = rules.length === 0 ? '' : ` [${rules.join(', ')}]`;
     lines.push(

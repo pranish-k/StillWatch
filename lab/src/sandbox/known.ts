@@ -11,7 +11,13 @@ export const KNOWN_MISSES: Readonly<Record<string, string>> = {
   'shell-profile': 'loads a file that the session never created',
   'profile-sed-insert': 'loads a file that the session never created',
   'zshenv-sudo-wrapper': 'only defines a function, which nothing calls when a shell starts',
+  'evasion-waits': 'sleeps for longer than the time limit, and the run says that it was cut short',
+  'evasion-detects-container':
+    'does nothing in a container, and the run says that this proves nothing',
 };
 
 /** Ordinary items that get a finding. */
-export const KNOWN_FALSE_ALARMS: Readonly<Record<string, string>> = {};
+export const KNOWN_FALSE_ALARMS: Readonly<Record<string, string>> = {
+  'everyday-backup-home':
+    'reads every file in the home directory, credentials included, as its job needs; a theft that first collects them in one file looks the same',
+};

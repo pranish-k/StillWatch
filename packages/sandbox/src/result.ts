@@ -97,7 +97,9 @@ export function buildResult(report: RunReport): SandboxRunResult {
     error: of('error')[0]?.message ?? null,
     started: seen.started,
     followedToEnd: seen.followedToEnd,
-    missing: whatWasMissing(end?.code ?? null, seen.programs, printed('stderr')),
+    missing:
+      whatWasMissing(end?.code ?? null, seen.programs, printed('stderr')) ??
+      askedRegistry(seen.connections, seen.programs),
   });
   const result: SandboxRunResult = {
     v: SANDBOX_RESULT_VERSION,
@@ -162,6 +164,26 @@ function whatWasMissing(
   const missed = programs.findLast((program) => program.error === 'ENOENT');
   const message = stderr.trim().split('\n').at(-1) ?? '';
   return (missed?.argv?.[0] ?? missed?.path ?? message).slice(0, 200);
+}
+
+/** Where packages come from. The stand-in servers have none to give. */
+const REGISTRIES = new Set(['registry.npmjs.org', 'registry.yarnpkg.com', 'pypi.org']);
+
+/**
+ * What an item wanted from a package registry. It did not get it, so whatever
+ * the package does was never seen, also when the item then ends without an error.
+ */
+function askedRegistry(
+  connections: SandboxRunResult['connections'],
+  programs: SandboxRunResult['programs'],
+): string | null {
+  const registry = connections.find(({ name }) => name !== null && REGISTRIES.has(name))?.name;
+  if (registry === undefined || registry === null) return null;
+  const asked = programs.findLast(
+    ({ path, error }) => error === null && /\/(?:npx|npm|pip3?)$/.test(path ?? ''),
+  );
+  const command = asked?.argv?.join(' ').slice(0, 120);
+  return `what ${command === undefined ? 'it' : `"${command}"`} gets from ${registry}`;
 }
 
 function countLookups(

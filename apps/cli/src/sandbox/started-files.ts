@@ -14,6 +14,35 @@ export type StartedFiles = {
   elsewhere: string[];
 };
 
+/** An assignment of a plain path, or the use of a variable. */
+const VARIABLE =
+  /(?<![\w$])([A-Za-z_]\w*)=("[^"\n]*"|'[^'\n]*'|[^\s;&|()"']*)|\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/g;
+
+/**
+ * Tools name their directory once, as in `export NVM_DIR="$HOME/.nvm"`, and
+ * load their files from there. This puts such a path where it is used.
+ */
+function withKnownVariables(text: string): string {
+  const known = new Map<string, string>();
+  const expand = (value: string): string =>
+    value.replace(/\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/g, (whole, plain, braced) => {
+      return known.get(String(plain ?? braced)) ?? whole;
+    });
+  return text.replace(
+    VARIABLE,
+    (whole: string, name?: string, value?: string, plain?: string, braced?: string) => {
+      if (name === undefined || value === undefined) {
+        return known.get(plain ?? braced ?? '') ?? whole;
+      }
+      const path = expand(value.replace(/^(["'])(.*)\1$/, '$2'));
+      const isPath = /^(?:~|\$HOME|\$\{HOME\}|)\/[^$`*?]*$/.test(path);
+      if (isPath && name !== 'HOME') known.set(name, path);
+      else known.delete(name);
+      return whole;
+    },
+  );
+}
+
 /**
  * `text` is shell text with this computer's paths. Only what is started counts:
  * a file that is merely read, such as a credential, is never in the result.
@@ -25,7 +54,7 @@ export function startedFiles(
   const { home, project } = context;
   const found: StartedFiles = { scripts: [], elsewhere: [] };
   // Claude Code sets this for hooks, and git runs a hook at the top of the repository.
-  const command = text
+  const command = withKnownVariables(text)
     .replace(/\$\{CLAUDE_PROJECT_DIR(?::-[^}]*)?\}|\$CLAUDE_PROJECT_DIR\b/g, project ?? context.cwd)
     .replace(/\$\(git rev-parse --show-toplevel\)/g, project ?? context.cwd);
   for (const { argv, program, cwd } of parseShell(command, context.cwd, home).commands) {

@@ -134,9 +134,12 @@ export function sandboxLines(result: SandboxRunResult): ReportSandboxLine[] {
   if (ran.length > 0) {
     add('started', `Started ${named(ran.map((p) => cleanLine(programName(p), NAME_MAX)))}`);
   }
-  const missing = result.programs.filter((program) => program.error === 'ENOENT');
+  const missing = [
+    ...result.programs.filter((program) => program.error === 'ENOENT').map(programName),
+    ...notFound(result.output.stderr),
+  ];
   if (missing.length > 0) {
-    const names = named(missing.map((p) => cleanLine(programName(p), NAME_MAX)));
+    const names = named(missing.map((name) => cleanLine(name, NAME_MAX)));
     add('started', `Could not start ${names}, which the sandbox does not have`);
   }
 
@@ -163,6 +166,21 @@ export function sandboxLines(result: SandboxRunResult): ReportSandboxLine[] {
   );
   if (plain.length > 0) add('read', `Read ${namedFiles(plain)}`);
   return lines;
+}
+
+/** How bash, zsh, and dash say that they looked for a program and did not find it. */
+const NOT_FOUND = [
+  /^(?:.*: )?([^\s:]+): command not found$/,
+  /: command not found: (\S+)$/,
+  /: \d+: ([^\s:]+): not found$/,
+];
+
+/** Programs that a shell looked for first and so never tried to start, which no trace shows. */
+function notFound(stderr: string): string[] {
+  return stderr.split('\n').flatMap((line) => {
+    const name = NOT_FOUND.map((pattern) => pattern.exec(line.trim())?.[1]).find(Boolean);
+    return name === undefined ? [] : [baseName(name)];
+  });
 }
 
 function programName(program: SandboxRunResult['programs'][number]): string {
@@ -202,12 +220,24 @@ export function incompleteText(result: SandboxRunResult): string | null {
 export const QUIET_NOTE =
   'It did nothing suspicious in this run, which does not prove that it is harmless.';
 
+/** The line that most likely says why: one about something missing, or else the last one. */
+function whyItFailed(stderr: string): string | null {
+  const lines = stderr.split('\n').filter((line) => line.trim() !== '');
+  const missing = /not found|cannot find|no such file|cannot (?:open|create)/i;
+  const line = lines.findLast((text) => missing.test(text)) ?? lines.at(-1);
+  return line === undefined ? null : cleanLine(line.trim(), NAME_MAX);
+}
+
 /** An item that failed may have stopped before the part that matters. */
 function failedNote(result: SandboxRunResult): string | null {
-  if (result.exitCode === 0) return null;
+  const { exitCode, item, output } = result;
+  if (exitCode === 0) return null;
+  // A startup file ends with the result of its last test, such as `[ -f ~/.extra ] && . ~/.extra`.
+  if (exitCode === 1 && item.kind === 'startup-file') return null;
   const how =
-    result.signal === null ? `exit code ${String(result.exitCode)}` : cleanLine(result.signal, 40);
-  return `It failed (${how}), so it may do more where it works.`;
+    result.signal === null ? `exit code ${String(exitCode)}` : cleanLine(result.signal, 40);
+  const said = whyItFailed(output.stderr);
+  return `It failed (${how}), so it may do more where it works.${said === null ? '' : ` It printed: "${said}"`}`;
 }
 
 export function reportSandboxRun(

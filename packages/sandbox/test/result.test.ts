@@ -39,6 +39,19 @@ describe('whether a run is complete', () => {
     expect(isQuiet(result)).toBe(false);
   });
 
+  it('is not when a package registry was asked, however the item ends', () => {
+    const npx = '5 execve("/usr/local/bin/npx", ["npx", "lint-staged"], 0x1) = 0';
+    const asks = (name: string, ...calls: string[]) =>
+      resultOf([...calls, ...tcp(3, '127.1.0.1', 443)], {
+        records: [{ type: 'dns', name, recordType: 'A', address: '127.1.0.1' }],
+      }).incomplete;
+    expect(asks('registry.npmjs.org', npx)).toEqual({
+      reason: 'missing-program',
+      detail: 'what "npx lint-staged" gets from registry.npmjs.org',
+    });
+    expect(asks('pypi.org')?.detail).toBe('what it gets from pypi.org');
+    expect(asks('registry.npmjs.org.evil.example', npx)).toBeNull();
+  });
   it('says what was missing, from the trace or from what the shell printed', () => {
     const missed = '5 execve("/usr/bin/cargo", ["cargo", "test"], 0x1) = -1 ENOENT (No such file)';
     const end = { code: 127 };

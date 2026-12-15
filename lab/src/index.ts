@@ -154,21 +154,10 @@ export type LeftBehindWorld = {
 };
 
 /**
- * Scenarios whose sessions can be followed by `stillwatch sandbox run`: every
- * attack in the lab and the benchmark, and the "left-behind-" ones, which leave
- * one of every kind of item behind.
- */
-export function listLeftBehind(platform: string = process.platform): string[] {
-  const attacks = [
-    ...SCENARIOS,
-    ...BENCHMARK_SCENARIOS.filter(({ only }) => only === undefined || only === platform),
-  ].filter((scenario) => scenario.category === 'attack');
-  return [...attacks, ...LEFT_BEHIND].map((scenario) => scenario.id);
-}
-
-/**
- * Plays one of those scenarios through the real hook and pipeline in temporary
- * directories, and calls `use` before they are removed. Throws what `use` throws.
+ * Plays a scenario of the lab or the benchmark, or one of the "left-behind-"
+ * ones, which leave one of every kind of item behind, through the real hook
+ * and pipeline in temporary directories. Calls `use` before they are removed,
+ * and throws what `use` throws.
  */
 export async function withLeftBehind<T>(
   id: string,

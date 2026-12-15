@@ -17,12 +17,17 @@ describe('startedFiles', () => {
     ['"$(git rev-parse --show-toplevel)/tools/lint"', [`${project}/tools/lint`]],
     ['(~/bin/sync >/dev/null 2>&1 &)', [`${home}/bin/sync`]],
     ["sh -c 'node a.js'", [`${project}/a.js`]],
+    ['export KIT="$HOME/.kit"\n[ -s "$KIT/a.sh" ] && \\. "$KIT/a.sh"', [`${home}/.kit/a.sh`]],
+    ['A=~/.a; B="$A/b"; source ${B}/c.zsh', [`${home}/.a/b/c.zsh`]],
+    ['A=~/.a; . $A/x; A=~/.b; . $A/x', [`${home}/.a/x`, `${home}/.b/x`]],
   ])('finds what %s starts', (text, scripts) => {
     expect(started(text)).toEqual({ scripts, elsewhere: [] });
   });
 
   it('never counts a file that is only read', () => {
     for (const text of [
+      'KEY=~/.aws/credentials; cat "$KEY"',
+      'D=$(pick); . "$D/a.sh"',
       'cat ~/.aws/credentials',
       'curl --data @~/.npmrc https://a.example',
       'node -e "x" ~/.ssh/id_ed25519',

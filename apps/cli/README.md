@@ -43,6 +43,9 @@ Other commands:
 | `stillwatch status` | Checks the hooks, the collector, and what has been recorded. |
 | `stillwatch sessions` | Lists recorded sessions, riskiest first. |
 | `stillwatch report latest` | Prints a Markdown report of the latest session. |
+| `stillwatch mode guard` | Makes Claude Code ask you before a risky call runs. `stillwatch mode watch` turns it off. |
+| `stillwatch sandbox setup` | Builds a locked-down container for running what an agent left behind. Needs Docker. |
+| `stillwatch sandbox run latest` | Runs what the latest session left behind, with fake credentials, and shows what it read, sent, and changed. |
 | `stillwatch lab` | Runs built-in attack and normal scenarios to show what Stillwatch catches. |
 | `stillwatch help` | Lists every command and option. |
 
@@ -57,7 +60,9 @@ Without `--purge`, the hooks are removed and your recorded sessions are kept in 
 
 ## Status
 
-Pre-alpha: it works with Claude Code only, and it only observes, never blocking or changing what the agent does.
+Alpha: it works with Claude Code only.
+By default it only observes, and never blocks or changes what the agent does.
+The [guard](https://github.com/pranish-k/StillWatch/blob/main/docs/guard.md) and the [sandbox](https://github.com/pranish-k/StillWatch/blob/main/docs/setup.md#set-up-the-sandbox) do more, and only when you turn them on or run them.
 Feedback is welcome in [GitHub issues](https://github.com/pranish-k/StillWatch/issues).
 
 ## More

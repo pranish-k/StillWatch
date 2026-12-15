@@ -1197,6 +1197,10 @@ a.button:hover {
   font-weight: 650;
 }
 
+.report-section > .section-title {
+  scroll-margin-top: calc(var(--topbar) + 16px);
+}
+
 .section-count {
   color: var(--text-3);
   font-size: 13px;
@@ -1268,7 +1272,7 @@ a.button:hover {
 }
 
 .finding .path-list,
-.finding .evidence {
+.finding-evidence {
   margin-left: 82px;
 }
 
@@ -1698,6 +1702,68 @@ a.button:hover {
   font-size: 12.5px;
 }
 
+/* What an item did in the sandbox: several lines, so everything starts at the top. */
+.sandbox-row {
+  align-items: flex-start;
+}
+
+.sandbox-summary {
+  max-width: 72ch;
+}
+
+.sandbox-lines {
+  margin-top: 6px;
+  padding-left: 16px;
+  list-style: disc;
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.sandbox-lines li::marker {
+  color: var(--text-3);
+}
+
+.sandbox-notable {
+  color: var(--high);
+}
+
+.sandbox-warning {
+  margin-top: 4px;
+  color: var(--medium);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.sandbox-note {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.sandbox-tags {
+  gap: 6px;
+}
+
+.sandbox-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.finding-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+
+.finding-evidence:empty {
+  display: none;
+}
+
 /* Event detail */
 
 .detail {
@@ -2077,7 +2143,7 @@ a.button:hover {
 
   .finding-reason,
   .finding .path-list,
-  .finding .evidence {
+  .finding-evidence {
     margin-left: 0;
     padding-left: 0;
   }
@@ -2099,13 +2165,13 @@ a.button:hover {
     gap: 8px;
   }
 
-  /* A guard decision: tag and link on the first line, the long reason under them. */
-  .guard-row .row-body {
+  /* Tag and link on the first line, a path or a long text under them in full width. */
+  .row-stack .row-body {
     flex-basis: 100%;
     order: 3;
   }
 
-  .guard-row .row-end {
+  .row-stack .row-end {
     margin-left: auto;
   }
 }

@@ -40,7 +40,13 @@ export function finding(
     title,
     reason,
     subject: paths[0] ?? ruleId,
-    evidence: { eventIds: events.map((e) => e.id), paths, artifactIds: [], note: null },
+    evidence: {
+      eventIds: events.map((e) => e.id),
+      paths,
+      artifactIds: [],
+      sandboxRunIds: [],
+      note: null,
+    },
     requested,
     ts: events[0]?.ts ?? 0,
   };
@@ -365,6 +371,12 @@ export function buildHighRisk(now: number): MockSession {
         detail: null,
       },
     ],
+    sandbox: {
+      command: `stillwatch sandbox run ${HIGH_ID}`,
+      summary:
+        'This session changed 1 file that can start something later, such as a hook or a script. Run it in the sandbox to see what it does, with fake credentials and no network.',
+      runs: [],
+    },
     links: [
       {
         sourceSessionId: HIGH_ID,

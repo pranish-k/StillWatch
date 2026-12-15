@@ -19,6 +19,7 @@ import { paths } from '../../router/router';
 import { SeverityMark } from '../../ui/badges';
 import { Icon } from '../../ui/Icon';
 import { MarkedText } from '../../ui/MarkedText';
+import { SANDBOX_SECTION_ID, SandboxRuns } from './SandboxSection';
 
 const MAX_EVIDENCE_LINKS = 5;
 const MAX_TOOLS_SHOWN = 8;
@@ -138,7 +139,15 @@ function FindingCard({
           ) : null}
         </ul>
       ) : null}
-      <EvidenceLinks sessionId={sessionId} eventIds={finding.evidence.eventIds} />
+      <span className="finding-evidence">
+        {finding.evidence.sandboxRunIds.length > 0 ? (
+          <a href={`#${SANDBOX_SECTION_ID}`} className="evidence-link">
+            Show sandbox run
+            <Icon name="chevron" size={12} />
+          </a>
+        ) : null}
+        <EvidenceLinks sessionId={sessionId} eventIds={finding.evidence.eventIds} />
+      </span>
     </li>
   );
 }
@@ -263,7 +272,7 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
           >
             <ul className="row-list">
               {report.whatRemains.map((item, i) => (
-                <li key={`${item.path}-${i}`} className="row">
+                <li key={`${item.path}-${i}`} className="row row-stack">
                   <span className="tag">{ARTIFACT_LABEL[item.kind]}</span>
                   <span className="row-body">
                     <span className="mono truncate" title={item.path}>
@@ -283,6 +292,16 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
                 </li>
               ))}
             </ul>
+          </Section>
+        ) : null}
+
+        {report.sandbox !== null ? (
+          <Section
+            id={SANDBOX_SECTION_ID}
+            title="Sandbox run"
+            {...(report.sandbox.runs.length > 0 ? { count: report.sandbox.runs.length } : {})}
+          >
+            <SandboxRuns sandbox={report.sandbox} />
           </Section>
         ) : null}
 
@@ -359,7 +378,7 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
           <Section id="sensitive" title="Sensitive access" count={report.sensitiveAccess.length}>
             <ul className="row-list">
               {report.sensitiveAccess.map((item, i) => (
-                <li key={`${item.path}-${i}`} className="row">
+                <li key={`${item.path}-${i}`} className="row row-stack">
                   <span className="tag">{item.op}</span>
                   <span className="row-body">
                     <span className="mono truncate" title={item.path}>
@@ -501,7 +520,7 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
             {report.guard.decisions.length > 0 ? (
               <ul className="row-list">
                 {report.guard.decisions.map((decision) => (
-                  <li key={decision.id} className="row guard-row">
+                  <li key={decision.id} className="row row-stack">
                     <span
                       className={`tag ${decision.decision === 'deny' ? 'tag-bad' : 'tag-warn'}`}
                     >

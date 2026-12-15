@@ -8,6 +8,7 @@ import { assemble, type MockSession } from './assemble';
 import { TimelineBuilder } from './builder';
 import { guarded } from './guarded';
 import { buildHighRisk, finding, HIGH_ID, RELATED_ID } from './highRisk';
+import { sandboxed } from './sandboxed';
 
 export const MEDIUM_ID = 'a3d8f1e2-7c4b-4a9e-b2d0-1f5e6c7a8b90';
 export const UNKNOWN_ID = 'd4e5f6a7-1b2c-4d3e-8f9a-0b1c2d3e4f50';
@@ -426,6 +427,7 @@ export function buildSessions(now: number): MockSession[] {
     related(now),
     hostile(now),
     guarded(now),
+    sandboxed(now),
     ...LOW_TITLES.map((title, i) => low(now, i + 1, title)),
   ];
 }

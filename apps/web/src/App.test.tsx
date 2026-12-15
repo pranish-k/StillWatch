@@ -7,6 +7,7 @@ import { ServicesProvider } from './api/context';
 import { App } from './App';
 import { TOKEN_STORAGE_KEY, createAuthStore } from './auth/auth';
 import { GUARDED_ID } from './mocks/guarded';
+import { SANDBOXED_ID } from './mocks/sandboxed';
 import { HIGH_ID } from './mocks/highRisk';
 import { MOCK_TOKEN, createMockServer, type MockOptions } from './mocks/mockFetch';
 import { HOSTILE_ID } from './mocks/sessions';
@@ -76,8 +77,9 @@ describe('session queue', () => {
     const list = await screen.findByRole('list', { name: 'Sessions' });
     const rows = within(list).getAllByRole('link');
     expect(rows[0]?.textContent).toBe('Fix login timeout');
-    expect(rows[1]?.textContent).toBe('Add rate limiting to the public API');
-    expect(screen.getByText('31 sessions')).toBeTruthy();
+    expect(rows[1]?.textContent).toBe('Set up push checks and a build script');
+    expect(rows[2]?.textContent).toBe('Add rate limiting to the public API');
+    expect(screen.getByText('32 sessions')).toBeTruthy();
   });
 
   it('filters by risk through the URL', async () => {
@@ -86,7 +88,7 @@ describe('session queue', () => {
     await screen.findByRole('list', { name: 'Sessions' });
     await user.click(screen.getByRole('button', { name: 'High' }));
     expect(window.location.search).toBe('?risk=high');
-    await waitFor(() => expect(screen.getByText('1 session')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('2 sessions')).toBeTruthy());
     expect(server.requests.at(-1)?.url).toContain('risk=high');
     expect(screen.getByRole('button', { name: 'High' }).getAttribute('aria-pressed')).toBe('true');
   });
@@ -227,6 +229,40 @@ describe('session page', () => {
         'This turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.',
       ),
     ).toBeTruthy();
+  });
+
+  it('shows what each item did in the sandbox, and the command instead of a button', async () => {
+    renderApp(`/sessions/${SANDBOXED_ID}`);
+    const sandbox = await screen.findByRole('region', { name: /Sandbox run/ });
+    const rows = within(sandbox)
+      .getAllByText(/^Ran /)
+      .map((el) => el.closest('.sandbox-row'));
+    expect(rows).toHaveLength(4);
+    const [hook, build, server, shell] = rows.map((row) => within(row as HTMLElement));
+    expect(hook?.getByText('Sent credentials').className).toContain('tag-bad');
+    const sent = hook?.getByText(/sent the fake AWS key id and AWS secret key/);
+    expect(sent?.closest('li')?.className).toBe('sandbox-notable');
+    expect(build?.getByText(/does not prove that it is harmless/)).toBeTruthy();
+    expect(build?.queryByText(/^(?:Incomplete|File changed|Sent credentials)$/)).toBeNull();
+    // An incomplete run never reads as clean.
+    expect(server?.getByText('Incomplete')).toBeTruthy();
+    expect(server?.getByText(/still running at the time limit/)).toBeTruthy();
+    expect(server?.queryByText(/nothing suspicious/)).toBeNull();
+    expect(shell?.getByText('File changed')).toBeTruthy();
+    expect(shell?.getByText(/changed after the session/)).toBeTruthy();
+    // Names chosen by the item are text, never markup.
+    expect(sandbox.querySelector('img')).toBeNull();
+    expect(within(sandbox).getByText(`stillwatch sandbox run ${SANDBOXED_ID}`)).toBeTruthy();
+    expect(within(sandbox).getAllByRole('button')).toHaveLength(1); // copies the command
+    const link = screen.getByRole('link', { name: 'Show sandbox run' });
+    expect(link.getAttribute('href')).toBe('#sandbox');
+  });
+
+  it('offers the sandbox command when nothing has run yet', async () => {
+    renderApp(`/sessions/${HIGH_ID}`);
+    const sandbox = await screen.findByRole('region', { name: 'Sandbox run' });
+    expect(within(sandbox).getByText(/can start something later/)).toBeTruthy();
+    expect(within(sandbox).getByText(`stillwatch sandbox run ${HIGH_ID}`)).toBeTruthy();
   });
 
   it('shows a clear message for a session that does not exist', async () => {

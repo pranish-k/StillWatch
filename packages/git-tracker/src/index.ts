@@ -221,3 +221,14 @@ export async function findRepoRoot(
 export function gitVersion(gitBinary?: string): Promise<string | null> {
   return detectGitVersion(gitBinary ?? DEFAULT_GIT);
 }
+
+export { hashMcpServers, type McpServerHashes } from './mcp-servers';
+export {
+  contentHash,
+  matchesRecordedHash,
+  readCommittedFile,
+  readTrackedFiles,
+  type TrackedFile,
+  type TrackedFileLimits,
+  type TrackedFiles,
+} from './tracked-files';

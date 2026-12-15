@@ -10,5 +10,6 @@ export * from './hook-script';
 export * from './pipeline';
 export * from './process';
 export * from './collector';
+export * from './guard-input';
 export { createLoginUrl, startHttpServer } from './server';
 export type { HttpServerHandle, ServerDeps } from './server';

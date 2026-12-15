@@ -3,6 +3,7 @@
 ## Using Stillwatch
 
 - [Setup](setup.md): install from source, commands, uninstall, and troubleshooting.
+- [The guard](guard.md): the watch, guard, and strict modes, what the guard asks about, and how to turn it off.
 - [MCP guide](mcp.md): how Stillwatch watches MCP servers, and how to ask an agent about your sessions.
 - [Privacy](security/privacy.md): what is stored, where, for how long, and how to delete it.
 - [Limits](security/limits.md): what Stillwatch cannot see, and why.

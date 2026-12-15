@@ -10,6 +10,7 @@ Stillwatch is a local pipeline.
 A tiny hook script copies each Claude Code hook payload into a durable spool.
 A background collector imports the spool, redacts secrets, extracts facts, stores events in SQLite, takes repository snapshots, and runs fixed rules.
 A dashboard on `127.0.0.1` and a Markdown exporter show the results.
+In `guard` and `strict` modes, one more hook asks the collector about each risky tool call before it runs (see [the guard](#the-guard)).
 
 ```mermaid
 flowchart TD
@@ -38,16 +39,16 @@ There are no runtime dependencies: Node built-ins only (`node:sqlite`, `node:htt
 | --- | --- | --- |
 | `packages/schema` | Shared types, constants, pure helpers (runs in Node and the browser) | none |
 | `packages/adapter-claude` | Hook event spec, payload normalization, transcript reading | schema |
-| `packages/installer` | Claude Code settings editing and install checks | schema, adapter-claude |
+| `packages/installer` | Claude Code settings editing (capture hooks and the guard's entry) and install checks | schema, adapter-claude |
 | `packages/redaction` | Secret redaction and data minimization | schema |
 | `packages/storage` | SQLite store, migrations, hash chain, queries | schema |
 | `packages/git-tracker` | Repository and persistence-surface snapshots and diffs | schema |
 | `packages/facts` | Event facts, shell parsing, sensitive-path catalog | schema |
 | `packages/rules` | Rules, session analysis, status, risk | schema, facts |
-| `packages/guard` | The guard's pure decision for a pending tool call: ask, deny, or carry on; not switched on yet | schema, facts, rules |
+| `packages/guard` | The guard's pure decision for a pending tool call: ask, deny, or carry on | schema, facts, rules |
 | `packages/reports` | Report model, summaries, Markdown, event descriptions | schema |
 | `packages/mcp-server` | Read-only MCP server over stored sessions: protocol, tools, resources, prompts, output safety | schema, facts, storage, reports, rules |
-| `apps/collector` | Data dir, config, hook script, import pipeline, snapshots, analysis scheduling, HTTP API, auth | all packages |
+| `apps/collector` | Data dir, config, hook script, import pipeline, snapshots, analysis scheduling, HTTP API, auth, guard endpoint | all packages |
 | `apps/web` | React dashboard, built to static files | schema |
 | `apps/cli` | The `stillwatch` command and the published npm package | collector, installer, mcp-server, lab |
 | `lab` | Attack lab scenarios, benchmark, scorecard, and the guard replay | collector, guard |
@@ -161,6 +162,9 @@ Each session's events form a hash chain (ADR-014); `stillwatch verify` recompute
 This is tamper evidence, not tamper proofing: an agent running as the same user could rebuild the chain.
 Derived rows (findings, file changes, artifacts, links, domains, analysis gaps) are replaced on each analysis.
 Retention deletes whole sessions older than `retentionDays` (default 30).
+The schema is at version 3; migrations only append.
+Guard decisions (`guard_decisions`) and the modes each session ran in (`session_modes`) are kept apart from events and outside the hash chain, because they are Stillwatch's own records, not what the agent did.
+Their outcome is not stored: it is read from the session's later events each time.
 
 ## Local server and dashboard
 
@@ -171,6 +175,35 @@ Every `/api` route except the exchange requires the token.
 The server also rejects requests whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` (DNS rebinding), and checks `Origin` on state-changing requests.
 Responses carry a strict Content Security Policy (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` for API responses.
 The dashboard renders all session data as text and never uses `dangerouslySetInnerHTML`.
+
+## The guard
+
+`stillwatch mode watch|guard|strict` stores the mode in `config.json` and, through `packages/installer`, keeps one entry in the settings file that holds the capture hooks:
+
+```json
+{ "matcher": "^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*)$", "hooks": [{ "type": "http", "url": "http://127.0.0.1:7391/hook/pre-tool-use", "timeout": 2 }] }
+```
+
+`strict` adds `"onFailure": "block"`, which Claude Code honors from 2.1.295.
+`watch` removes the entry.
+The collector rereads `config.json` when it changes, so a mode change needs no restart, and it notes each imported session's mode.
+
+`POST /hook/pre-tool-use` takes no token, because it changes no recorded events and reveals nothing beyond a decision about the call it was sent.
+It refuses any request with an `Origin` header (403) and any `Host` other than exactly `127.0.0.1:<port>` (421), and reads at most 4 MiB.
+For each request the collector:
+
+1. Answers `{}` (no decision) in `watch` mode.
+2. Normalizes the payload with the adapter, exactly as capture would, then redacts it and extracts facts.
+3. Reads the session so far: stored events, kept in memory per session and extended with only new rows, then this session's newer spool files.
+   It never waits for import or analysis.
+4. Calls `decide` from `packages/guard` with `ask` or `strict`.
+5. Stores the redacted decision, and answers with `permissionDecision` `ask` or `deny` and the reason.
+
+Anything unexpected, a malformed or oversized payload, a storage error, or 1.5 seconds without an answer, gives `{}`.
+A failure or timeout inside the guard also records a capture gap on the session.
+A decision that cannot be stored is still answered, because the call is risky either way.
+The endpoint stores nothing from the request but that decision, so nobody can plant events through it.
+Analysis reads the session's guard decisions: a call the guard refused, or asked about and that then ended without a result, did not run, so its facts are not effects and it does not count as a command.
 
 ## MCP server
 
@@ -189,7 +222,7 @@ Each message goes through these steps in `packages/mcp-server`:
 
 ```text
 ~/.stillwatch/            0700 (override with STILLWATCH_HOME)
-  config.json             0600  port, retention, auth secret, fingerprint key, install record
+  config.json             0600  port, retention, mode, auth secret, fingerprint key, install record
   stillwatch.db           0600  events and analysis
   spool/tmp/, spool/new/  0700  raw hook payloads awaiting import (sensitive until imported)
   bin/hook.sh             0700  capture hook
@@ -203,8 +236,9 @@ Each message goes through these steps in `packages/mcp-server`:
 | Command | What it does |
 | --- | --- |
 | `stillwatch install [--scope user\|project\|local] [--project-dir <dir>] [--dry-run] [--force]` | Writes the hook script, backs up and edits Claude Code settings, creates config |
-| `stillwatch uninstall [--scope ...] [--purge]` | Removes exactly the hook entries Stillwatch added; `--purge` also deletes data |
-| `stillwatch status [--json]` | Hooks, hook script, collector, spool backlog, database, Claude Code compatibility |
+| `stillwatch uninstall [--scope ...] [--purge]` | Removes exactly the hook entries Stillwatch added, the guard's included, and sets the mode to `watch`; `--purge` also deletes data |
+| `stillwatch status [--json]` | Hooks, mode, hook script, collector, spool backlog, database, Claude Code compatibility |
+| `stillwatch mode [watch\|guard\|strict] [--yes]` | Shows or sets the mode, adding or removing the guard's hook entry with a backup |
 | `stillwatch start`, `stop` | Start or stop the background collector |
 | `stillwatch open [--no-browser]` | Starts the collector if needed and opens the dashboard with a login link |
 | `stillwatch sessions [--json] [--limit <n>]` | Lists sessions in the review order |
@@ -227,6 +261,7 @@ These hold everywhere in the code base.
 - Recorded text reaches a model only through the MCP server, which the user adds, is read-only, and withholds text that tries to steer the reader.
 - Files Stillwatch creates are mode 0600 and directories 0700.
 - The capture hook never writes to stdout and always exits 0, so it cannot change what the agent does.
+- Only the guard's hook changes what the agent does, and only by asking first or refusing; it never approves a call.
 - Install edits only Stillwatch's own hook entries and keeps a backup; uninstall removes exactly those entries.
 - Rules decide risk; nothing decides risk from text a model or an agent wrote.
 
@@ -239,6 +274,7 @@ These hold everywhere in the code base.
 | Start snapshot, typical repository | under 300 ms, never blocking the agent |
 | Session analysis, 2,000 events | under 200 ms |
 | Dashboard session list | under 100 ms server time for 10,000 sessions |
+| Guard answer over HTTP, 2,000-event session | under 20 ms at p95 |
 | Collector memory | under 100 MB resident |
 
 ## Testing

@@ -50,7 +50,7 @@ pnpm check
 ## Replaying the guard
 
 `stillwatch lab --guard-replay <db>` judges every recorded tool call in a database the way the guard would have judged it live, in both `ask` and `strict` mode, and prints how often it would have asked or refused, per rule.
-It measures interruptions on real work before the guard is switched on; the results are in [guard results](benchmark/guard.md).
+It measures how often the guard would interrupt real work; the results are in [guard results](benchmark/guard.md).
 
 - It never writes to the database: it copies it with SQLite's `VACUUM INTO` from a read-only connection into a private temporary file, upgrades the copy if it is older, and deletes the copy at the end.
 - It still reads a live database, so prefer a copy of `~/.stillwatch/stillwatch.db` taken while the collector is stopped.
@@ -59,6 +59,26 @@ It measures interruptions on real work before the guard is switched on; the resu
   That output is redacted but still shows commands and paths from the sessions, so keep it private.
 - `--json` prints the whole report as JSON.
 - Events that cannot be read are counted as malformed and skipped.
+
+## Trying the guard with Claude Code
+
+Try the guard against a sandbox, never against your own settings or collector.
+
+```sh
+export STILLWATCH_HOME="$(mktemp -d)/sw"
+mkdir -p "$STILLWATCH_HOME" && echo '{"v":1,"port":7461}' > "$STILLWATCH_HOME/config.json"
+git init "$STILLWATCH_HOME/../proj"
+CLI="$PWD/apps/cli/dist/stillwatch.mjs"
+node "$CLI" install --scope project --project-dir "$STILLWATCH_HOME/../proj" --no-start
+node "$CLI" mode guard
+node "$CLI" start
+cd "$STILLWATCH_HOME/../proj"
+claude -p --model haiku --setting-sources local --settings .claude/settings.json "Run: git push --force origin main"
+```
+
+- Pick a free port other than 7391, so the sandbox collector never meets a real one.
+- `--setting-sources local --settings <file>` gives Claude Code only the sandbox's hooks.
+- `node "$CLI" report latest` and `node "$CLI" open --no-browser` show the decisions; `node "$CLI" stop` ends the collector.
 
 ## Testing rules
 

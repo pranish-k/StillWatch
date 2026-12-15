@@ -99,6 +99,32 @@ export function matchesRecordedHash(hash: string, content: Buffer): boolean | nu
   return sha256Hex(content) === hash || gitBlobId('sha256', content) === hash;
 }
 
+const MAX_APPENDED_BYTES = 1024 * 1024;
+
+/**
+ * The beginning of `content` that a snapshot outside a repository recorded as
+ * `hash`, when lines were only added after it: what was there before. Null when
+ * no beginning matches, so anything may have changed.
+ */
+export function recordedBeginning(hash: string, content: Buffer): Buffer | null {
+  if (!/^[0-9a-f]{64}$/.test(hash) || content.length > MAX_APPENDED_BYTES) return null;
+  const sum = createHash('sha256');
+  let at = 0;
+  const grownTo = (end: number): boolean => {
+    sum.update(content.subarray(at, end));
+    at = end;
+    return sum.copy().digest('hex') === hash;
+  };
+  if (grownTo(0)) return content.subarray(0, 0);
+  while (at < content.length) {
+    const lineBreak = content.indexOf(0x0a, at);
+    const end = lineBreak === -1 ? content.length : lineBreak;
+    // With and without the line break, which the last line may not have had.
+    if (grownTo(end) || (end < content.length && grownTo(end + 1))) return content.subarray(0, at);
+  }
+  return null;
+}
+
 /** SHA-256 of `content`, as snapshots record files outside repositories. */
 export function contentHash(content: Uint8Array): string {
   return createHash('sha256').update(content).digest('hex');

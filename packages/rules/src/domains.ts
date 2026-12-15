@@ -53,7 +53,7 @@ export function isLocalDomain(domain: string): boolean {
 }
 
 /** True when an event's tool can reach the network. */
-export function isNetworkCapable(event: StoredEvent): boolean {
+export function isNetworkCapable(event: Pick<StoredEvent, 'tool' | 'facts'>): boolean {
   const category = event.tool?.category;
   if (category === 'web.fetch' || category === 'web.search') return true;
   // Facts before version 3 do not say which MCP calls stay on this computer.

@@ -8,6 +8,7 @@ export * from './mcp';
 export * from './redaction';
 export * from './paths';
 export * from './findings';
+export * from './guard';
 export * from './session';
 export * from './snapshot';
 export * from './analysis';

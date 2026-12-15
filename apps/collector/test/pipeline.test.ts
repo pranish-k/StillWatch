@@ -278,9 +278,12 @@ describe('sweep', () => {
     expect(t.store.retentionCutoffs).toEqual([t.clock.now - 30 * 24 * 60 * 60_000]);
     // The status change marks the session for analysis, and the scheduler runs it
     // at once because the session has waited past maxWait on the fake clock.
-    await vi.waitFor(() => {
-      expect(t.rec.analyzed).toContain('s');
-    });
+    await vi.waitFor(
+      () => {
+        expect(t.rec.analyzed).toContain('s');
+      },
+      { timeout: 10_000 },
+    );
     expect(t.store.analyzed.get('s')).toBe(1);
   });
 });

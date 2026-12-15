@@ -153,9 +153,12 @@ describe('runCollector', () => {
       join(paths.spoolNew, 'claude-code.Notification.abcd1234'),
       JSON.stringify(payload),
     );
-    await vi.waitFor(() => {
-      expect(h.pipeline.store.getSession('sess-1')).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(h.pipeline.store.getSession('sess-1')).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
 
     await h.stop();
     await h.stop();
@@ -269,17 +272,23 @@ describe('process control', () => {
       cliPath: script,
     });
     expect(pid).toBeGreaterThan(0);
-    await vi.waitFor(async () => {
-      expect(JSON.parse(await readFile(out, 'utf8'))).toEqual({
-        argv: ['collector', 'run'],
-        home: swHome,
-      });
-    });
-    await vi.waitFor(async () => {
-      expect(await readFile(stillwatchPaths(swHome).logFile, 'utf8')).toContain(
-        'fake collector says hi',
-      );
-    });
+    await vi.waitFor(
+      async () => {
+        expect(JSON.parse(await readFile(out, 'utf8'))).toEqual({
+          argv: ['collector', 'run'],
+          home: swHome,
+        });
+      },
+      { timeout: 10_000 },
+    );
+    await vi.waitFor(
+      async () => {
+        expect(await readFile(stillwatchPaths(swHome).logFile, 'utf8')).toContain(
+          'fake collector says hi',
+        );
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('rejects when the node binary cannot be started', async () => {

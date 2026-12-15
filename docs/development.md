@@ -39,7 +39,7 @@ pnpm check
 | `pnpm check` | Format check, lint, typecheck, and tests; must pass before every commit |
 | `pnpm test` | All tests: the parallel suite, then the performance budgets alone |
 | `pnpm test:perf` | Only the performance budget tests |
-| `pnpm test:docker` | Builds the CLI and tests the sandbox in real containers; not part of `pnpm check` |
+| `pnpm test:docker` | Builds everything and tests the sandbox, its score, and the packed CLI in real containers; not part of `pnpm check` |
 | `pnpm vitest run packages/<name>` | One package's tests |
 | `pnpm lint` | ESLint with strict type-checked rules |
 | `pnpm typecheck` | TypeScript in every package |
@@ -47,6 +47,7 @@ pnpm check
 | `pnpm build` | Builds the dashboard, then bundles the CLI into `apps/cli/dist/stillwatch.mjs` |
 | `pnpm lab` | Builds and runs the attack lab |
 | `pnpm benchmark` | Builds and runs the [detection benchmark](benchmark/README.md), with the guard's score; misses are reported, not failed |
+| `pnpm benchmark:sandbox` | Builds the CLI and the sandbox image, and runs the [sandbox score](benchmark/sandbox.md); needs Docker |
 | `node apps/cli/dist/stillwatch.mjs lab --guard-replay <db>` | Replays the guard over every tool call in a Stillwatch database; see [replaying the guard](#replaying-the-guard) |
 | `VITE_STILLWATCH_MOCK=1 pnpm --filter @stillwatch/web dev` | Runs the dashboard with mock sessions and no collector; add `?mock=empty`, `?mock=offline`, or `?mock=signed-out` to see those states |
 
@@ -86,7 +87,9 @@ claude -p --model haiku --setting-sources local --settings .claude/settings.json
 ## Working on the sandbox
 
 `pnpm test:docker` runs `stillwatch sandbox setup`, every sandbox fixture, and items that attack the sandbox itself.
-It also records every attack scenario as a session and runs `stillwatch sandbox run latest` on it, which must give a high finding or be listed in `NOT_HIGH` with the reason, and does the same for sessions that leave one of every kind of item behind, hostile and ordinary.
+It also runs the [sandbox score](benchmark/sandbox.md), which records every scenario as a session and runs `stillwatch sandbox run` on it.
+An attack without a high finding, or an ordinary item with any finding, fails the test unless `lab/src/sandbox/known.ts` lists it with the reason.
+Last, it packs the CLI, installs the tarball into a temporary directory, and uses the sandbox from there.
 It needs a running Docker and is skipped with a message without one; with `STILLWATCH_REQUIRE_DOCKER` set, as in CI, that is a failure.
 It uses a temporary `STILLWATCH_HOME` in the repository's ignored `tmp/` directory, because Docker's virtual machine on macOS usually cannot see the system's temporary directory.
 
@@ -190,6 +193,6 @@ Review every new development dependency before adding it.
 
 CI runs on every push to `main` and every pull request, on Ubuntu and macOS with Node 22, 24, and 26.
 It runs the format check and lint once, then typecheck, tests, the build, and a smoke test of the bundled CLI.
-A separate job on Ubuntu tests the sandbox in Docker; publishing does not wait for it.
+A separate job on Ubuntu tests the sandbox and the packed CLI in Docker and prints the sandbox score; publishing does not wait for it.
 On `main` CI also publishes new versions; see [Publishing](#publishing).
 Actions are pinned to commit hashes.

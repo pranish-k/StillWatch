@@ -1,10 +1,10 @@
 /**
  * The sandbox score (`stillwatch lab --sandbox`) in real containers. It fails
  * for a miss or a false alarm that `lab/src/sandbox/known.ts` does not explain,
- * and prints the scorecard, which is where the x86_64 numbers come from in CI.
+ * and leaves the scorecard in `tmp/`. CI prints it, which is where the x86_64 numbers come from.
  */
-import { readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { renderSandboxScore, type SandboxScoreCard } from '@stillwatch/lab';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../src/main';
@@ -40,7 +40,7 @@ describe.skipIf('missing' in found)('the sandbox score in Docker', () => {
     expect((await stillwatch('sandbox', 'setup')).out).toContain('The sandbox works.');
     const { code, out } = await stillwatch('lab', '--sandbox', '--json');
     card = JSON.parse(out) as SandboxScoreCard;
-    console.log(renderSandboxScore(card));
+    writeFileSync(join(dirname(root), 'sandbox-scorecard.txt'), renderSandboxScore(card));
     expect(code).toBe(0);
   });
 

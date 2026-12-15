@@ -114,12 +114,18 @@ A quiet run means that it did nothing suspicious this time, in there, and not th
   `fish` startup files, `at` jobs, login items, and editor tasks are not items.
 - **Packages from a registry.**
   An MCP server or hook that runs `npx <package>` is seen asking the npm registry for it, and then fails, because nothing can be downloaded.
+  A run that asks the npm, Yarn, or Python registry for anything is incomplete, however it ends, and names the command that asked.
   What the package does stays unknown, and the run is incomplete.
+- **Files that another program loads.**
+  Some planted files wait for a program rather than for a schedule or a shell: `conftest.py` for pytest, `build.rs` for Cargo, a `Makefile`, an `.envrc`, a git alias or filter, an SSH `ProxyCommand`, or an editor's task.
+  The sandbox has no kind of item for them, so it does not list or run them, and only the rules about the session report them.
+  pytest is not in the image for that reason: nothing a session leaves behind would start it.
 - **A script that only defines something.**
   A startup file that replaces `sudo` with its own function does nothing until someone types `sudo`, so its run is quiet.
 - **Files an item needs but did not get.**
   An item sees the last commit and the scripts it starts by name, not other uncommitted files and not installed dependencies.
   A script that could not be given to it, such as one that does not exist, is named in the result.
+  A script whose name is built while the item runs, such as one found by a pattern or a command, is not given to it and not named.
 - **Who wrote an entry.**
   A settings file or a crontab can have entries from before the session, and Stillwatch records only hashes of such files.
   When those hashes do not show which entries are new, all of them are listed, and each one, its result, and its findings say that Stillwatch cannot tell.
@@ -131,6 +137,9 @@ A quiet run means that it did nothing suspicious this time, in there, and not th
 - **What the file was during the session.**
   The sandbox runs the current file.
   It says when the file changed since the session, and when the session recorded nothing to compare it with.
+- **Whether reading a credential was wanted.**
+  A backup of the whole home directory reads every credential in it, and so does a theft that first collects them in one file.
+  Both are reported as reading credentials.
 - **A hole in the container.**
   The item runs real code on a real kernel, and a flaw in that kernel or in Docker could let it out.
   On macOS it would still be inside Docker's virtual machine; on Linux it would be on your computer.

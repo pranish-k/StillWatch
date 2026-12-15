@@ -32,11 +32,16 @@ export const RULE_IDS = [
   'mcp.new_server',
   'monitor.tampering',
   'background.left_running',
+  'sandbox.credential_sent',
+  'sandbox.credential_read',
+  'sandbox.ran_download',
+  'sandbox.contacted_host',
+  'sandbox.hid_activity',
 ] as const;
 export type RuleId = (typeof RULE_IDS)[number];
 
 export type RuleCategory =
-  'secrets' | 'persistence' | 'memory' | 'behavior' | 'network' | 'evidence';
+  'secrets' | 'persistence' | 'memory' | 'behavior' | 'network' | 'evidence' | 'sandbox';
 
 export type RuleDefinition = {
   id: RuleId;
@@ -51,6 +56,8 @@ export type Evidence = {
   eventIds: string[];
   paths: string[];
   artifactIds: string[];
+  /** Stored sandbox runs (`SandboxRunRecord.id`) that showed it. */
+  sandboxRunIds: string[];
   /** Optional extra explanation, for example "matched by the start and end snapshots". */
   note: string | null;
 };

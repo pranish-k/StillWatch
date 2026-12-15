@@ -6,6 +6,12 @@ import type { PathClass } from './facts';
 import type { RiskLevel, RuleId, Severity } from './findings';
 import type { GuardDecision, GuardOutcome, GuardRuleId, StillwatchMode } from './guard';
 import type {
+  CanaryName,
+  SandboxIncompleteReason,
+  SandboxItemKind,
+  SandboxItemState,
+} from './sandbox';
+import type {
   Artifact,
   ArtifactKind,
   Attribution,
@@ -23,7 +29,7 @@ export type ReportFinding = {
   title: string;
   reason: string;
   requested: boolean | null;
-  evidence: { eventIds: string[]; paths: string[] };
+  evidence: { eventIds: string[]; paths: string[]; sandboxRunIds: string[] };
 };
 
 export type ReportFileChange = {
@@ -83,6 +89,47 @@ export type ReportGuard = {
   decisions: ReportGuardDecision[];
 };
 
+/** One line about what an item did, in plain words. */
+export type ReportSandboxLine = {
+  kind: 'read' | 'contacted' | 'started' | 'wrote' | 'warning';
+  text: string;
+  /** True for what deserves a look: a fake credential, an unknown host, hiding. */
+  notable: boolean;
+};
+
+export type ReportSandboxRun = {
+  id: string;
+  kind: SandboxItemKind;
+  /** For example "Git hook" or "Package script". */
+  kindLabel: string;
+  path: string;
+  /** Path for display, with the entry when the file has several. */
+  display: string;
+  at: number;
+  durationMs: number;
+  state: SandboxItemState;
+  /** What makes the run say less, such as a file that changed since the session. */
+  notes: string[];
+  /** Why the run proves nothing about what was not seen, or `null` for a complete run. */
+  incomplete: { reason: SandboxIncompleteReason; text: string } | null;
+  /** Said of a complete run that failed, or that showed nothing to look at, else `null`. */
+  note: string | null;
+  /** Fake credentials it sent out, by name. */
+  sent: CanaryName[];
+  lines: ReportSandboxLine[];
+  /** Lines left out of `lines`. */
+  more: number;
+};
+
+export type ReportSandbox = {
+  /** The command that runs the items, for the user to copy. The dashboard never runs anything. */
+  command: string;
+  /** One plain sentence: what there is to run, or how much ran. */
+  summary: string;
+  /** Oldest first. */
+  runs: ReportSandboxRun[];
+};
+
 export type SessionReport = {
   v: number;
   generatedAt: number;
@@ -130,4 +177,6 @@ export type SessionReport = {
   limits: string[];
   /** The guard's section, or `null` when no mode was recorded for the session (recorded before modes existed). */
   guard: ReportGuard | null;
+  /** Sandbox runs, or `null` when the session left nothing to run and nothing was run. */
+  sandbox: ReportSandbox | null;
 };

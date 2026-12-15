@@ -6,6 +6,7 @@ import type { AgentKind } from './events';
 import type { PathClass } from './facts';
 import type { Finding, RiskLevel } from './findings';
 import type { SessionGuard } from './guard';
+import type { SandboxRunRecord } from './sandbox';
 
 export const SESSION_STATUSES = ['active', 'finished', 'interrupted'] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];
@@ -240,6 +241,8 @@ export type SessionDetail = {
   lastAssistantMessage: string | null;
   /** The Stillwatch modes the session ran in and the guard's decisions. */
   guard: SessionGuard;
+  /** The newest sandbox run of each item it left behind, oldest first. */
+  sandboxRuns: SandboxRunRecord[];
 };
 
 export type GapSeverity = CaptureGap['severity'];

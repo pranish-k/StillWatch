@@ -1,0 +1,13 @@
+{
+  "name": "@stillwatch/sandbox-supervisor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The sandbox image: its Dockerfile and the supervisor that runs inside the container.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@stillwatch/sandbox": "workspace:*"
+  }
+}

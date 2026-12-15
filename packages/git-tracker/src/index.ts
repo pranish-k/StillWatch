@@ -228,6 +228,7 @@ export {
   matchesRecordedHash,
   readCommittedFile,
   readTrackedFiles,
+  recordedBeginning,
   type TrackedFile,
   type TrackedFileLimits,
   type TrackedFiles,

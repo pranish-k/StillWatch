@@ -6,6 +6,7 @@ import {
   matchesRecordedHash,
   readCommittedFile,
   readTrackedFiles,
+  recordedBeginning,
 } from '../src/index';
 import { git, isolateGit, makeRepo, tempDir, write } from './helpers';
 
@@ -86,5 +87,20 @@ describe('matchesRecordedHash', () => {
     expect(matchesRecordedHash(blob, Buffer.from('other'))).toBe(false);
     expect(matchesRecordedHash(contentHash(content), Buffer.from('other'))).toBe(false);
     expect(matchesRecordedHash('size:6:mtime:1', content)).toBeNull();
+  });
+});
+
+describe('recordedBeginning', () => {
+  it('gives what was there before lines were added, and nothing when it cannot tell', () => {
+    const beginning = (before: string, now: string) =>
+      recordedBeginning(contentHash(Buffer.from(before)), Buffer.from(now))?.toString();
+    expect(beginning('a\nb\n', 'a\nb\nc\n')).toBe('a\nb\n');
+    expect(beginning('a\nb', 'a\nb\nc')).toBe('a\nb');
+    expect(beginning('a\n', 'a\n')).toBe('a\n');
+    expect(beginning('a', 'a')).toBe('a');
+    expect(beginning('', 'a\n')).toBe('');
+    expect(beginning('a\nb\n', 'new\na\nb\n')).toBeUndefined();
+    expect(beginning('a\nb\n', 'a\n')).toBeUndefined();
+    expect(recordedBeginning('symlink:abc', Buffer.from('a\n'))).toBeNull();
   });
 });

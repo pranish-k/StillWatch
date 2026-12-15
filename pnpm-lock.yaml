@@ -330,6 +330,18 @@ importers:
         specifier: workspace:*
         version: link:../schema
 
+  packages/guard:
+    dependencies:
+      '@stillwatch/facts':
+        specifier: workspace:*
+        version: link:../facts
+      '@stillwatch/rules':
+        specifier: workspace:*
+        version: link:../rules
+      '@stillwatch/schema':
+        specifier: workspace:*
+        version: link:../schema
+
   packages/installer:
     dependencies:
       '@stillwatch/adapter-claude':

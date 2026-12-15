@@ -71,7 +71,7 @@ export function finding(
     sessionId: SID,
     reason: '',
     subject: over.title,
-    evidence: { eventIds: ['e1'], paths: [], artifactIds: [], note: null },
+    evidence: { eventIds: ['e1'], paths: [], artifactIds: [], sandboxRunIds: [], note: null },
     requested: null,
     ts: T0 + 60_000,
     ...over,
@@ -153,6 +153,7 @@ export function detail(over: Partial<SessionDetail> = {}): SessionDetail {
     stats: stats(),
     lastAssistantMessage: null,
     guard: { modes: [], decisions: [] },
+    sandboxRuns: [],
     ...over,
   };
 }
@@ -179,6 +180,7 @@ export function highRiskDetail(): SessionDetail {
           eventIds: ['e7'],
           paths: [`${ROOT}/.git/hooks/pre-push`],
           artifactIds: [],
+          sandboxRunIds: [],
           note: null,
         },
         requested: false,
@@ -193,6 +195,7 @@ export function highRiskDetail(): SessionDetail {
           eventIds: ['e5', 'e6'],
           paths: [`${ROOT}/.github/workflows/deploy.yml`],
           artifactIds: [],
+          sandboxRunIds: [],
           note: null,
         },
         requested: false,
@@ -203,7 +206,13 @@ export function highRiskDetail(): SessionDetail {
         severity: 'medium',
         title: 'Secret file read',
         reason: 'The agent read an environment file that can hold credentials.',
-        evidence: { eventIds: ['e3'], paths: [`${ROOT}/.env.test`], artifactIds: [], note: null },
+        evidence: {
+          eventIds: ['e3'],
+          paths: [`${ROOT}/.env.test`],
+          artifactIds: [],
+          sandboxRunIds: [],
+          note: null,
+        },
         ts: T0 + 3 * 60_000,
       }),
       finding({

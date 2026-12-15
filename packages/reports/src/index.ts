@@ -14,6 +14,7 @@ export { REPORT_LIMITS, NETWORK_NOTE, buildSessionReport } from './report';
 export { renderMarkdownReport } from './markdown';
 export { summarizeSession } from './summary';
 export { describeEvent } from './describe';
+export { buildSandboxSection, reportSandboxRun } from './sandbox';
 export { mdCode, mdFence, mdText } from './markdown-escape';
 export { cleanLine, oneLine, multiLine } from './text';
 export { formatDuration, formatTimestamp } from './format';

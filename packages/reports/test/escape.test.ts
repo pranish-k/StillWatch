@@ -112,6 +112,7 @@ describe('renderMarkdownReport with hostile session data', () => {
               eventIds: ['e1'],
               paths: [`${ROOT}/${HOSTILE[0] ?? ''}`],
               artifactIds: [],
+              sandboxRunIds: [],
               note: null,
             },
           }),

@@ -507,19 +507,7 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
                       {decision.decision === 'deny' ? 'Refused' : 'Asked'}
                     </span>
                     <span className="row-body">
-                      <span>
-                        {decision.label}
-                        {decision.toolName !== null ? (
-                          <>
-                            {' ('}
-                            <span className="mono">
-                              <MarkedText text={decision.toolName} />
-                            </span>
-                            {')'}
-                          </>
-                        ) : null}
-                        {`: ${decision.outcomeLabel}.`}
-                      </span>
+                      <MarkedText text={`${decision.label}: ${decision.outcomeLabel}.`} />
                       <span className="row-detail guard-row-reason">
                         <MarkedText text={decision.reason} />
                       </span>

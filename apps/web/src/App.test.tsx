@@ -189,10 +189,16 @@ describe('session page', () => {
     const guard = await screen.findByRole('region', { name: /Guard/ });
     expect(
       within(guard).getByText(
-        'Stillwatch ran this session in guard mode and strict mode. The guard asked before 4 calls and refused 1 call.',
+        'Stillwatch ran this session in guard mode, then strict mode. The guard asked before 4 calls and refused 1 call.',
       ),
     ).toBeTruthy();
-    expect(within(guard).getByText(/: you declined\./)).toBeTruthy();
+    expect(within(guard).getByText('Asked before a Bash call: you declined.')).toBeTruthy();
+    expect(
+      within(guard).getByText('This overwrites history on the remote (git push --force).'),
+    ).toBeTruthy();
+    expect(within(guard).getByText('Refused a Bash call: it did not run.')).toBeTruthy();
+    // The stored reason starts with "Stillwatch: "; Stillwatch never shows that twice.
+    expect(within(guard).queryByText(/^Stillwatch: /)).toBeNull();
     expect(within(guard).getByText(/: you approved\./)).toBeTruthy();
     expect(within(guard).getByText(/: it did not run\./)).toBeTruthy();
     expect(
@@ -205,13 +211,15 @@ describe('session page', () => {
     expect(within(list).getAllByText('Asked')).toHaveLength(4);
     const row = within(list).getByText('Refused').closest('li');
     if (row === null) throw new Error('refused row not found');
-    expect(within(row).getByText(/Stillwatch refused this: it did not run/)).toBeTruthy();
+    expect(row.querySelector('.event-guard')?.textContent).toBe(
+      'Stillwatch refused this: it did not run. This turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.',
+    );
     await user.click(within(row).getByRole('link'));
     const detail = await screen.findByRole('complementary');
     expect(within(detail).getByText('Stillwatch refused this')).toBeTruthy();
     expect(
       within(detail).getByText(
-        'Stillwatch: this turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.',
+        'This turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.',
       ),
     ).toBeTruthy();
   });

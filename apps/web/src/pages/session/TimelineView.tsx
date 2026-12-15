@@ -1,5 +1,6 @@
 import {
   GUARD_DECISION_LABEL,
+  guardReasonText,
   GUARD_OUTCOME_LABEL,
   MAIN_AGENT_ID,
   type EventView,
@@ -159,7 +160,7 @@ function EventRow({
       </span>
       {guard ? (
         <span className="event-guard">
-          {guardSentence(guard)} <MarkedText text={guard.reason} />
+          {guardSentence(guard)} <MarkedText text={guardReasonText(guard.reason)} />
         </span>
       ) : null}
     </li>

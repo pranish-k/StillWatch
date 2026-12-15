@@ -3,8 +3,10 @@
  * SessionDetailResponse (with its SessionReport), and SessionSummary.
  */
 import {
-  GUARD_DECISION_LABEL,
   GUARD_OUTCOME_LABEL,
+  guardDecisionLine,
+  guardReasonText,
+  guardSummary,
   REPORT_VERSION,
   severityRank,
   type AgentRecord,
@@ -85,25 +87,10 @@ function display(path: string, root: string | null): string {
   return root !== null && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
 }
 
-/** The report's guard section, as `@stillwatch/reports` builds it. */
+/** The report's guard section, as `@stillwatch/reports` builds it, from the same helpers. */
 function reportGuard(guard: SessionGuard): ReportGuard | null {
-  if (guard.modes.length === 0 && guard.decisions.length === 0) return null;
-  const asked = guard.decisions.filter((d) => d.decision === 'ask').length;
-  const refused = guard.decisions.length - asked;
-  const guarded = guard.modes.filter((m) => m !== 'watch');
-  const plural = (n: number) => `${n} call${n === 1 ? '' : 's'}`;
-  const parts = [
-    ...(asked > 0 ? [`asked before ${plural(asked)}`] : []),
-    ...(refused > 0 ? [`refused ${plural(refused)}`] : []),
-  ];
-  const summary =
-    guarded.length === 0
-      ? 'Stillwatch only watched this session: the guard was off.'
-      : `Stillwatch ran this session in ${guarded.map((m) => `${m} mode`).join(' and ')}.${
-          parts.length > 0
-            ? ` The guard ${parts.join(' and ')}.`
-            : ' The guard did not need to ask about any call.'
-        }`;
+  const summary = guardSummary(guard);
+  if (summary === null) return null;
   return {
     modes: guard.modes,
     summary,
@@ -113,8 +100,8 @@ function reportGuard(guard: SessionGuard): ReportGuard | null {
       toolName: d.toolName,
       rule: d.rule,
       decision: d.decision,
-      label: GUARD_DECISION_LABEL[d.decision],
-      reason: d.reason,
+      label: guardDecisionLine(d.decision, d.toolName),
+      reason: guardReasonText(d.reason),
       outcome: d.outcome,
       outcomeLabel: GUARD_OUTCOME_LABEL[d.outcome],
       at: d.at,

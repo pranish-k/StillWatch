@@ -1,5 +1,6 @@
 import {
   GUARD_DECISION_LABEL,
+  guardReasonText,
   GUARD_OUTCOME_LABEL,
   MAIN_AGENT_ID,
   type EventView,
@@ -54,7 +55,7 @@ function GuardNotice({ guard }: { guard: GuardDecisionView }) {
         <strong>{GUARD_DECISION_LABEL[guard.decision]}</strong>
         {`: ${GUARD_OUTCOME_LABEL[guard.outcome]}.`}
         <span className="guard-reason">
-          <MarkedText text={guard.reason} />
+          <MarkedText text={guardReasonText(guard.reason)} />
         </span>
         <span className="guard-meta">
           {`${guard.mode} mode, rule `}

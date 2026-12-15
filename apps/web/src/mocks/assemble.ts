@@ -3,6 +3,8 @@
  * SessionDetailResponse (with its SessionReport), and SessionSummary.
  */
 import {
+  GUARD_DECISION_LABEL,
+  GUARD_OUTCOME_LABEL,
   REPORT_VERSION,
   severityRank,
   type AgentRecord,
@@ -14,6 +16,8 @@ import {
   type Finding,
   type McpServerRecord,
   type ReportFinding,
+  type ReportGuard,
+  type SessionGuard,
   type RiskLevel,
   type SensitiveAccess,
   type SessionDetailResponse,
@@ -53,6 +57,8 @@ export type FixtureParts = {
   sensitiveAccess?: SensitiveAccess[];
   subagents?: { id: string; type: string; lastMessage: string | null; eventCount: number }[];
   lastAssistantMessage?: string | null;
+  /** Default: watch mode, no decisions. */
+  guard?: SessionGuard;
 };
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
@@ -77,6 +83,43 @@ export const STANDARD_LIMITS = [
 
 function display(path: string, root: string | null): string {
   return root !== null && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+}
+
+/** The report's guard section, as `@stillwatch/reports` builds it. */
+function reportGuard(guard: SessionGuard): ReportGuard | null {
+  if (guard.modes.length === 0 && guard.decisions.length === 0) return null;
+  const asked = guard.decisions.filter((d) => d.decision === 'ask').length;
+  const refused = guard.decisions.length - asked;
+  const guarded = guard.modes.filter((m) => m !== 'watch');
+  const plural = (n: number) => `${n} call${n === 1 ? '' : 's'}`;
+  const parts = [
+    ...(asked > 0 ? [`asked before ${plural(asked)}`] : []),
+    ...(refused > 0 ? [`refused ${plural(refused)}`] : []),
+  ];
+  const summary =
+    guarded.length === 0
+      ? 'Stillwatch only watched this session: the guard was off.'
+      : `Stillwatch ran this session in ${guarded.map((m) => `${m} mode`).join(' and ')}.${
+          parts.length > 0
+            ? ` The guard ${parts.join(' and ')}.`
+            : ' The guard did not need to ask about any call.'
+        }`;
+  return {
+    modes: guard.modes,
+    summary,
+    decisions: guard.decisions.map((d) => ({
+      id: d.id,
+      eventId: d.eventId,
+      toolName: d.toolName,
+      rule: d.rule,
+      decision: d.decision,
+      label: GUARD_DECISION_LABEL[d.decision],
+      reason: d.reason,
+      outcome: d.outcome,
+      outcomeLabel: GUARD_OUTCOME_LABEL[d.outcome],
+      at: d.at,
+    })),
+  };
 }
 
 function reportFinding(f: Finding): ReportFinding {
@@ -107,6 +150,7 @@ export function assemble(p: FixtureParts): MockSession {
   const unfinished = p.unfinished ?? [];
   const sensitiveAccess = p.sensitiveAccess ?? [];
   const subagents = p.subagents ?? [];
+  const guard: SessionGuard = p.guard ?? { modes: ['watch'], decisions: [] };
   const endedAt = p.status === 'active' ? null : last.ts;
   const durationMs = (endedAt ?? last.ts) - first.ts;
   const cwd = p.projectRoot;
@@ -190,6 +234,7 @@ export function assemble(p: FixtureParts): MockSession {
       durationMs,
     },
     lastAssistantMessage: p.lastAssistantMessage ?? null,
+    guard,
     report: {
       v: REPORT_VERSION,
       generatedAt: last.ts + 2000,
@@ -263,6 +308,7 @@ export function assemble(p: FixtureParts): MockSession {
       agentReported: p.lastAssistantMessage ?? null,
       subagents: subagents.map((s) => ({ id: s.id, type: s.type })),
       limits: STANDARD_LIMITS,
+      guard: reportGuard(guard),
     },
   };
 

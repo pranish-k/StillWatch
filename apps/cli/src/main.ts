@@ -5,6 +5,7 @@
  *   install [--scope user|project|local] [--project-dir <dir>] [--dry-run] [--force] [--no-start]
  *   uninstall [--scope ...] [--project-dir <dir>] [--purge] [--yes]
  *   status [--json]
+ *   mode [watch|guard|strict] [--yes]
  *   start [--quiet] | stop | collector run
  *   open [--no-browser]
  *   sessions [--json] [--limit <n>]
@@ -24,6 +25,7 @@ import { collectorCommand, openCommand, startCommand, stopCommand } from './comm
 import { deleteDataCommand, reportCommand, sessionsCommand, verifyCommand } from './commands/data';
 import { labCommand } from './commands/lab';
 import { mcpCommand } from './commands/mcp';
+import { modeCommand } from './commands/mode';
 import { statusCommand } from './commands/status';
 import { defaultDeps, type CliDeps } from './deps';
 import { commandHelp, globalHelp } from './help';
@@ -39,6 +41,7 @@ const COMMANDS: Record<string, Command> = {
   install: installCommand,
   uninstall: uninstallCommand,
   status: statusCommand,
+  mode: modeCommand,
   start: startCommand,
   stop: stopCommand,
   collector: collectorCommand,

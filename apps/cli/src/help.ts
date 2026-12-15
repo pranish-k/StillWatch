@@ -12,7 +12,7 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
       '--dry-run             Print the planned settings change and change nothing',
       '--force               Install even if Claude Code is older than the supported version',
       '--no-start            Do not start the background collector',
-      'Your settings file is backed up first. Running install again is safe.',
+      'Your settings file is backed up first. Running install again is safe and keeps the mode.',
     ],
     examples: [
       'stillwatch install',
@@ -23,7 +23,8 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
   uninstall: {
     usage:
       'stillwatch uninstall [--scope user|project|local] [--project-dir <dir>] [--purge] [--yes]',
-    summary: 'Remove exactly the hooks Stillwatch added and stop the collector.',
+    summary:
+      'Remove exactly the hooks Stillwatch added, including the guard, and stop the collector.',
     details: [
       '--scope <scope>       Settings file to clean (default: the one recorded at install)',
       '--project-dir <dir>   Project for project and local scope (default: current directory)',
@@ -37,6 +38,21 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
     summary: 'Check hooks, hook script, collector, spool, database, and Claude Code compatibility.',
     details: ['--json   Print machine-readable status'],
     examples: ['stillwatch status', 'stillwatch status --json'],
+  },
+  mode: {
+    usage: 'stillwatch mode [watch|guard|strict] [--yes]',
+    summary: 'Show or set the mode: watch only, or guard risky calls before they run.',
+    details: [
+      'watch    Record and report only (the default). No call is ever stopped.',
+      'guard    Claude Code asks you before a risky shell command, file write, web fetch, or',
+      '         MCP call, showing why. If Stillwatch cannot answer in 2 seconds, the call goes ahead.',
+      'strict   Like guard, but calls that tamper with Stillwatch or send a secret are refused, and',
+      '         a call is blocked when Stillwatch cannot answer. Needs Claude Code 2.1.295 or newer.',
+      '--yes    Switch to strict mode without typing the word strict (for scripts)',
+      'With no mode, prints the current mode and whether the guard hook matches it.',
+      "Turn the guard off with 'stillwatch mode watch'.",
+    ],
+    examples: ['stillwatch mode', 'stillwatch mode guard', 'stillwatch mode strict --yes'],
   },
   start: {
     usage: 'stillwatch start [--quiet]',

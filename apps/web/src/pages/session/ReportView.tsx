@@ -488,6 +488,54 @@ export function ReportView({ detail }: { detail: SessionDetailResponse }) {
           </Section>
         ) : null}
 
+        {report.guard !== null ? (
+          <Section
+            id="guard"
+            title="Guard"
+            {...(report.guard.decisions.length > 0 ? { count: report.guard.decisions.length } : {})}
+          >
+            <p className={report.guard.decisions.length > 0 ? 'guard-summary' : 'muted'}>
+              {report.guard.summary}
+            </p>
+            {report.guard.decisions.length > 0 ? (
+              <ul className="row-list">
+                {report.guard.decisions.map((decision) => (
+                  <li key={decision.id} className="row guard-row">
+                    <span
+                      className={`tag ${decision.decision === 'deny' ? 'tag-bad' : 'tag-warn'}`}
+                    >
+                      {decision.decision === 'deny' ? 'Refused' : 'Asked'}
+                    </span>
+                    <span className="row-body">
+                      <span>
+                        {decision.label}
+                        {decision.toolName !== null ? (
+                          <>
+                            {' ('}
+                            <span className="mono">
+                              <MarkedText text={decision.toolName} />
+                            </span>
+                            {')'}
+                          </>
+                        ) : null}
+                        {`: ${decision.outcomeLabel}.`}
+                      </span>
+                      <span className="row-detail guard-row-reason">
+                        <MarkedText text={decision.reason} />
+                      </span>
+                    </span>
+                    <span className="row-end">
+                      {decision.eventId !== null ? (
+                        <EvidenceLinks sessionId={sid} eventIds={[decision.eventId]} />
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Section>
+        ) : null}
+
         {report.gaps.length > 0 ? (
           <Section id="gaps" title="Capture gaps" count={report.gaps.length}>
             <ul className="row-list">

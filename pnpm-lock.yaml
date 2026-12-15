@@ -241,6 +241,9 @@ importers:
       '@stillwatch/git-tracker':
         specifier: workspace:*
         version: link:../../packages/git-tracker
+      '@stillwatch/guard':
+        specifier: workspace:*
+        version: link:../../packages/guard
       '@stillwatch/installer':
         specifier: workspace:*
         version: link:../../packages/installer

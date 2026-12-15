@@ -40,15 +40,27 @@ import {
 import {
   isRecord,
   stillwatchPaths,
+  type GuardHookStatus,
   type HookInstallStatus,
   type HookScope,
   type StillwatchConfig,
 } from '@stillwatch/schema';
+import { SettingsParseError } from './errors';
+import { guardHookState } from './guard';
 import { compareVersionStrings, parseVersionOutput } from './version';
 
-export class SettingsParseError extends Error {
-  override name = 'SettingsParseError';
-}
+export { compareVersionStrings } from './version';
+
+export { SettingsParseError };
+export {
+  GUARD_HOOK_EVENT,
+  GUARD_TOOL_MATCHER,
+  guardHookState,
+  isGuardHandler,
+  planGuardEntry,
+  setGuardInSettings,
+} from './guard';
+export type { GuardEntryPlan, GuardSettingsResult } from './guard';
 
 /**
  * Marker kept in `AddResult.createdEventKeys` when the install created the
@@ -506,12 +518,15 @@ export async function checkHookInstall(
       hookScriptOk: false,
       claudeVersion,
       compatible,
+      guard: guardStatus(config, 'none'),
     };
   }
   let found = new Set<string>();
   let outdated: string[] = [];
+  let guard = guardStatus(config, 'none');
   try {
     const text = await readSettingsFile(record.settingsPath);
+    guard = guardStatus(config, guardHookState(text, config.port));
     found = new Set(installedEvents(text, record.hookScript));
     const plans = planHookEntries({
       hookScript: record.hookScript,
@@ -534,7 +549,14 @@ export async function checkHookInstall(
     hookScriptOk: await hookScriptLooksRight(record.hookScript),
     claudeVersion,
     compatible,
+    guard,
   };
+}
+
+/** Whether the guard hook entry the settings file holds is the one the configured mode needs. */
+function guardStatus(config: StillwatchConfig, hook: GuardHookStatus['hook']): GuardHookStatus {
+  const wanted = config.mode === 'watch' ? 'none' : config.mode;
+  return { mode: config.mode, hook, matches: hook === wanted };
 }
 
 /** The hook script is a regular file that writes into this Stillwatch home's spool. */

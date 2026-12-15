@@ -13,6 +13,7 @@ import {
 import type { Redactor } from '@stillwatch/redaction';
 import type { Store } from '@stillwatch/storage';
 import type { PipelineDeps } from './deps';
+import type { LiveConfig } from './live-config';
 import type { Logger } from './types';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,6 +37,8 @@ export type PipelineContext = {
   deps: PipelineDeps;
   store: Store;
   config: StillwatchConfig;
+  /** The config as it is on disk now, for the mode and install record, which change while the collector runs. */
+  liveConfig: LiveConfig;
   redactor: Redactor;
 };
 

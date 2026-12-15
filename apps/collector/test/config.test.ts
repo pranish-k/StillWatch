@@ -9,6 +9,8 @@ import {
   resolveStillwatchHome,
   saveConfig,
 } from '../src/config';
+import { LiveConfig } from '../src/live-config';
+import { memoryLogger } from './fakes';
 
 describe('config', () => {
   let home: string;
@@ -64,6 +66,18 @@ describe('config', () => {
     expect(await readConfig(home)).toEqual(repaired);
   });
 
+  it('starts in watch mode, keeps a valid mode, and repairs an unknown or missing one', async () => {
+    const created = await loadOrCreateConfig(home, 1);
+    expect(created.mode).toBe('watch');
+    await saveConfig(home, { ...created, mode: 'strict' });
+    expect((await loadOrCreateConfig(home)).mode).toBe('strict');
+    await writeFile(join(home, 'config.json'), JSON.stringify({ ...created, mode: 'off' }));
+    expect((await loadOrCreateConfig(home)).mode).toBe('watch');
+    const { mode: _dropped, ...older } = created;
+    await writeFile(join(home, 'config.json'), JSON.stringify(older));
+    expect((await loadOrCreateConfig(home)).mode).toBe('watch');
+  });
+
   it('throws on a corrupt file and never overwrites it', async () => {
     await mkdir(home, { recursive: true });
     await writeFile(join(home, 'config.json'), '{not json');
@@ -75,5 +89,40 @@ describe('config', () => {
   it('creates one config under concurrent first use', async () => {
     const results = await Promise.all([1, 2, 3, 4].map(() => loadOrCreateConfig(home)));
     for (const r of results) expect(r.authSecret).toBe(results[0]?.authSecret);
+  });
+});
+
+describe('LiveConfig', () => {
+  let home: string;
+
+  beforeEach(async () => {
+    home = join(await mkdtemp(join(tmpdir(), 'sw-live-')), 'home');
+  });
+
+  afterEach(async () => {
+    await rm(join(home, '..'), { recursive: true, force: true });
+  });
+
+  it('follows changes to config.json and keeps the last good config when it breaks', async () => {
+    const created = await loadOrCreateConfig(home, 1);
+    const logger = memoryLogger();
+    const live = new LiveConfig(home, created, logger);
+    expect((await live.current()).mode).toBe('watch');
+    await saveConfig(home, { ...created, mode: 'guard' });
+    expect((await live.current()).mode).toBe('guard');
+    await writeFile(join(home, 'config.json'), '{ "mode": ');
+    expect((await live.current()).mode).toBe('guard');
+    expect(logger.lines.some((l) => l.message.startsWith('config could not be read'))).toBe(true);
+    await saveConfig(home, { ...created, mode: 'strict' });
+    expect((await live.current()).mode).toBe('strict');
+    await rm(join(home, 'config.json'));
+    expect((await live.current()).mode).toBe('strict');
+  });
+
+  it('reads the file again only when it changed', async () => {
+    const created = await loadOrCreateConfig(home, 1);
+    const live = new LiveConfig(home, created, memoryLogger());
+    const first = await live.current();
+    expect(await live.current()).toBe(first);
   });
 });

@@ -81,6 +81,8 @@ describe('openStore', () => {
     // Take the file back to what version 1 left behind.
     const raw = rawDb(path);
     raw.exec('DROP TABLE mcp_servers');
+    raw.exec('DROP TABLE guard_decisions');
+    raw.exec('DROP TABLE session_modes');
     raw.exec('PRAGMA user_version = 1');
     raw.close();
     // A reader cannot migrate, so it says what is wrong instead of failing on a missing table.
@@ -88,6 +90,7 @@ describe('openStore', () => {
     const upgraded = openStore({ path });
     expect(upgraded.counts().events).toBe(1);
     expect(upgraded.getSessionDetail(id)?.mcpServers).toEqual([]);
+    expect(upgraded.getSessionDetail(id)?.guard).toEqual({ modes: [], decisions: [] });
     expect(upgraded.getPriorContext(id).knownMcpServers).toEqual([]);
     upgraded.close();
     openStore({ path, readonly: true }).close();
@@ -212,6 +215,8 @@ describe('copyDatabase', () => {
     writer.close();
     const raw = rawDb(path);
     raw.exec('DROP TABLE mcp_servers');
+    raw.exec('DROP TABLE guard_decisions');
+    raw.exec('DROP TABLE session_modes');
     raw.exec('PRAGMA user_version = 1');
     raw.close();
     const before = readFileSync(path);

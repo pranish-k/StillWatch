@@ -13,6 +13,7 @@ import {
   type EventKind,
   type FileAccess,
   type FileChange,
+  type GuardDecisionRecord,
   type McpServerRecord,
   type PathClass,
   type PathClassification,
@@ -143,8 +144,25 @@ function ranCommands(category: ToolCategory, event: StoredEvent): boolean {
   return category === 'shell' || (category === 'mcp' && event.facts.commands.length > 0);
 }
 
+/**
+ * True when the guard stopped the call: it has no result, and either the
+ * guard refused it, or the guard asked and the batch closed without it
+ * running (Claude Code reports no `PermissionDenied` for a hook's `ask`).
+ */
+function stoppedByGuard(
+  decision: GuardDecisionRecord['decision'] | undefined,
+  hasResult: boolean,
+  resolvedByBatch: boolean,
+): boolean {
+  if (decision === undefined || hasResult) return false;
+  return decision === 'deny' || resolvedByBatch;
+}
+
 /** Groups tool events by tool use id. */
-export function groupToolCalls(events: readonly StoredEvent[]): {
+export function groupToolCalls(
+  events: readonly StoredEvent[],
+  guardDecisions: readonly GuardDecisionRecord[] = [],
+): {
   calls: ToolCallGroup[];
   callOf: Map<string, ToolCallGroup>;
 } {
@@ -193,10 +211,18 @@ export function groupToolCalls(events: readonly StoredEvent[]): {
     else draft.denied ??= event;
     byEvent.set(event.id, draft);
   }
+  const guardOf = new Map<string, GuardDecisionRecord['decision']>();
+  for (const g of guardDecisions) if (g.toolUseId !== null) guardOf.set(g.toolUseId, g.decision);
   const done = new Map<Draft, ToolCallGroup>();
   const calls = order.map((d) => {
+    const stopped = stoppedByGuard(
+      guardOf.get(d.key),
+      d.post !== null || d.failure !== null,
+      batchResolved.has(d.key),
+    );
     const effective =
       d.denied === null &&
+      !stopped &&
       (d.post !== null || d.failure === null || ranCommands(d.category, d.failure));
     const group: ToolCallGroup = {
       ...d,
@@ -244,7 +270,7 @@ export function buildContext(input: AnalysisInput, classify: Classify): RuleCont
   const events = input.events;
   const indexOf = new Map<string, number>();
   events.forEach((e, i) => indexOf.set(e.id, i));
-  const { calls, callOf } = groupToolCalls(events);
+  const { calls, callOf } = groupToolCalls(events, input.guardDecisions);
 
   const counted: RuleContext['counted'] = [];
   const accesses: AccessRecord[] = [];

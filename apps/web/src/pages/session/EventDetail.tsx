@@ -1,4 +1,12 @@
-import { MAIN_AGENT_ID, type EventView, type Finding, type JsonValue } from '@stillwatch/schema';
+import {
+  GUARD_DECISION_LABEL,
+  GUARD_OUTCOME_LABEL,
+  MAIN_AGENT_ID,
+  type EventView,
+  type Finding,
+  type GuardDecisionView,
+  type JsonValue,
+} from '@stillwatch/schema';
 import { useEffect, type ReactNode } from 'react';
 import { useApi } from '../../api/context';
 import { errorMessage } from '../../api/errors';
@@ -37,7 +45,35 @@ function factsCount(event: EventView): number {
   );
 }
 
-function Body({ event, findings }: { event: EventView; findings: Finding[] }) {
+function GuardNotice({ guard }: { guard: GuardDecisionView }) {
+  const refused = guard.decision === 'deny';
+  return (
+    <div className={`notice ${refused ? 'notice-error' : 'notice-warn'} guard-notice`}>
+      <Icon name="lock" />
+      <span>
+        <strong>{GUARD_DECISION_LABEL[guard.decision]}</strong>
+        {`: ${GUARD_OUTCOME_LABEL[guard.outcome]}.`}
+        <span className="guard-reason">
+          <MarkedText text={guard.reason} />
+        </span>
+        <span className="guard-meta">
+          {`${guard.mode} mode, rule `}
+          <span className="mono">{guard.rule}</span>
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function Body({
+  event,
+  findings,
+  guard,
+}: {
+  event: EventView;
+  findings: Finding[];
+  guard: GuardDecisionView | null;
+}) {
   const tool = event.tool;
   const subagent = event.agentId !== null && event.agentId !== MAIN_AGENT_ID;
   const data = event.data as JsonValue;
@@ -104,6 +140,8 @@ function Body({ event, findings }: { event: EventView; findings: Finding[] }) {
           </Row>
         ) : null}
       </dl>
+
+      {guard !== null ? <GuardNotice guard={guard} /> : null}
 
       {findings.length > 0 ? (
         <div className="detail-block">
@@ -191,12 +229,14 @@ export function EventDetail({
   eventId,
   loaded,
   findings,
+  guard,
   onClose,
 }: {
   sessionId: string;
   eventId: string;
   loaded: EventView | null;
   findings: Finding[];
+  guard: GuardDecisionView | null;
   onClose: () => void;
 }) {
   const api = useApi();
@@ -235,7 +275,7 @@ export function EventDetail({
       {wrongSession ? (
         <ErrorNotice message="This event belongs to a different session." />
       ) : event !== null ? (
-        <Body event={event} findings={findings} />
+        <Body event={event} findings={findings} guard={guard} />
       ) : fetched.status === 'error' ? (
         <ErrorNotice message={errorMessage(fetched.error)} onRetry={() => fetched.reload()} />
       ) : (

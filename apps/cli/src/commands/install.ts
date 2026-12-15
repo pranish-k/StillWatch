@@ -5,6 +5,7 @@ import type { SettingsLocation } from '@stillwatch/installer';
 import {
   baseName,
   createDefaultConfig,
+  DEFAULT_PORT,
   isWithin,
   pathKey,
   stillwatchPaths,
@@ -101,15 +102,30 @@ export async function installCommand(ctx: Ctx, args: string[]): Promise<number> 
     agent: 'claude-code',
     events: CLAUDE_HOOK_EVENTS,
   });
+  // Install keeps the mode: the guard hook entry follows the configured mode.
+  const existing = await readConfigOrFail(ctx, home);
+  const mode = existing?.mode ?? 'watch';
+  const guardPlan =
+    mode === 'watch'
+      ? null
+      : deps.installer.planGuardEntry({
+          port: existing?.port ?? DEFAULT_PORT,
+          strict: mode === 'strict',
+        });
   let add;
+  let guard;
   try {
     add = deps.installer.addHooksToSettings(before, plan);
+    guard = deps.installer.setGuardInSettings(add.changed ? add.text : before, guardPlan);
   } catch (error) {
     if (!isSettingsParseError(error)) throw error;
     throw new CliError(
       `Cannot edit ${ctx.path(settingsPath)}: ${error.message} Nothing was changed. Fix the file and run install again.`,
     );
   }
+
+  const changed = add.changed || guard.changed;
+  const after = guard.changed ? guard.text : add.text;
 
   if (values['dry-run'] === true) {
     ctx.out(s.bold('Dry run: nothing was changed.'));
@@ -120,23 +136,32 @@ export async function installCommand(ctx: Ctx, args: string[]): Promise<number> 
     if (isTemporaryInstall(deps.cliPath)) {
       ctx.out(`App copy:      ${ctx.path(paths.app)} (running from a temporary npm cache)`);
     }
-    if (!add.changed) {
+    ctx.out(`Mode:          ${mode}`);
+    if (!changed) {
       ctx.out(`All ${plural(add.alreadyPresent.length, 'hook event')} are already installed.`);
       return 0;
     }
-    ctx.out(
-      `Would add ${plural(add.added.length, 'hook event')}${add.alreadyPresent.length > 0 ? `; ${add.alreadyPresent.length} already present` : ''}.`,
-    );
+    if (add.changed) {
+      ctx.out(
+        `Would add ${plural(add.added.length, 'hook event')}${add.alreadyPresent.length > 0 ? `; ${add.alreadyPresent.length} already present` : ''}.`,
+      );
+    }
+    if (guard.changed) {
+      ctx.out(
+        guardPlan === null
+          ? 'Would remove a guard hook that watch mode does not use.'
+          : `Would set the guard hook for ${mode} mode.`,
+      );
+    }
     ctx.out('');
     ctx.out(s.dim(`--- ${ctx.path(settingsPath)}${before === null ? ' (new file)' : ''}`));
     ctx.out(s.dim(`+++ ${ctx.path(settingsPath)}`));
-    for (const line of unifiedDiff(before ?? '', add.text)) {
+    for (const line of unifiedDiff(before ?? '', after)) {
       ctx.out(line.startsWith('+') ? s.green(line) : line.startsWith('-') ? s.red(line) : line);
     }
     return 0;
   }
 
-  const existing = await readConfigOrFail(ctx, home);
   const prior = existing?.install ?? null;
   if (prior !== null && pathKey(prior.settingsPath) !== pathKey(settingsPath)) {
     throw new CliError(
@@ -167,9 +192,9 @@ export async function installCommand(ctx: Ctx, args: string[]): Promise<number> 
   await writeFileAtomic(paths.hookScript, hookScriptText, 0o700);
 
   let backupPath: string | null = null;
-  if (add.changed) {
+  if (changed) {
     backupPath = await deps.installer.backupSettingsFile(settingsPath, paths.backups, now);
-    await deps.installer.writeSettingsFile(settingsPath, add.text);
+    await deps.installer.writeSettingsFile(settingsPath, after);
   }
 
   const priorCreated = prior !== null ? await createdKeysOf(prior) : [];
@@ -201,6 +226,12 @@ export async function installCommand(ctx: Ctx, args: string[]): Promise<number> 
     ],
   ];
   if (backupPath !== null) rows.push(['Backup', ctx.path(backupPath)]);
+  rows.push([
+    'Mode',
+    mode === 'watch'
+      ? "watch (observe only; 'stillwatch mode guard' turns the guard on)"
+      : `${mode}, guard hook ${guard.changed ? 'set' : 'already set'}`,
+  ]);
   rows.push(['Hook script', ctx.path(paths.hookScript)]);
   if (runtime.copiedTo !== null) {
     rows.push(['App', `${ctx.path(runtime.copiedTo)} (copied from the npm cache)`]);
@@ -310,22 +341,36 @@ export async function uninstallCommand(ctx: Ctx, args: string[]): Promise<number
   let summary = 'no Stillwatch hooks found';
   if (text !== null) {
     let result;
+    let unguarded;
     try {
-      result = deps.installer.removeHooksFromSettings(text, hookScript, created);
+      // The guard entry first, so that an event key left empty can go with the capture hooks.
+      unguarded = deps.installer.setGuardInSettings(text, null, created);
+      result = deps.installer.removeHooksFromSettings(
+        unguarded.changed ? unguarded.text : text,
+        hookScript,
+        created,
+      );
     } catch (error) {
       if (!isSettingsParseError(error)) throw error;
       throw new CliError(
         `Cannot edit ${ctx.path(target)}: ${error.message} Nothing was changed. Fix the file and run uninstall again.`,
       );
     }
-    if (result.changed) {
+    if (result.changed || unguarded.changed) {
+      const removed = [
+        ...(result.removed.length > 0 ? [plural(result.removed.length, 'hook event')] : []),
+        ...(unguarded.changed ? ['the guard hook'] : []),
+      ].join(' and ');
       if (result.emptyAfter && matchesRecord && !record.settingsExisted) {
         await rm(target, { force: true });
-        summary = `removed ${plural(result.removed.length, 'hook event')}; deleted the file Stillwatch created`;
+        summary = `removed ${removed}; deleted the file Stillwatch created`;
       } else {
         await deps.installer.backupSettingsFile(target, paths.backups, deps.now());
-        await deps.installer.writeSettingsFile(target, result.text);
-        summary = `removed ${plural(result.removed.length, 'hook event')}`;
+        await deps.installer.writeSettingsFile(
+          target,
+          result.changed ? result.text : unguarded.text,
+        );
+        summary = `removed ${removed}`;
       }
     }
   } else {
@@ -341,7 +386,8 @@ export async function uninstallCommand(ctx: Ctx, args: string[]): Promise<number
   }
 
   if (matchesRecord && config !== null && !purge) {
-    await deps.collector.saveConfig(home, { ...config, install: null });
+    // Without hooks there is nothing to guard: a later install starts in watch mode.
+    await deps.collector.saveConfig(home, { ...config, install: null, mode: 'watch' });
   }
 
   ctx.out(s.bold('Stillwatch hooks removed.'));

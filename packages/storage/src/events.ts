@@ -62,6 +62,34 @@ export function readSessionEvents(
   return { events, malformed };
 }
 
+/**
+ * A session's events stored after `afterSeq`, in insertion order (`seq`),
+ * skipping and counting rows that cannot be read, as `readSessionEvents`
+ * does. For readers that keep the events they have and fetch only new ones.
+ */
+export function readSessionEventsAfter(
+  conn: Connection,
+  sessionId: string,
+  afterSeq: number,
+): { events: StoredEvent[]; malformed: number; maxSeq: number } {
+  const events: StoredEvent[] = [];
+  let malformed = 0;
+  let maxSeq = afterSeq;
+  for (const row of conn.iterate(
+    `SELECT ${EVENT_COLUMNS} FROM events WHERE session_id = ? AND seq > ? ORDER BY seq`,
+    sessionId,
+    afterSeq,
+  )) {
+    try {
+      maxSeq = Math.max(maxSeq, num(row, 'seq'));
+      events.push(rowToEvent(row));
+    } catch {
+      malformed++;
+    }
+  }
+  return { events, malformed, maxSeq };
+}
+
 /** One page of a session's events in display order. */
 export function listEvents(
   conn: Connection,

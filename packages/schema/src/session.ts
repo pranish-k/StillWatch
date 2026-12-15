@@ -5,6 +5,7 @@
 import type { AgentKind } from './events';
 import type { PathClass } from './facts';
 import type { Finding, RiskLevel } from './findings';
+import type { SessionGuard } from './guard';
 
 export const SESSION_STATUSES = ['active', 'finished', 'interrupted'] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];
@@ -210,6 +211,7 @@ export type SessionStats = {
   byCategory: Record<string, number>;
   filesRead: number;
   filesWritten: number;
+  /** Shell commands that ran: denied calls and calls the guard stopped are not counted. */
   commands: number;
   failures: number;
   prompts: number;
@@ -236,6 +238,8 @@ export type SessionDetail = {
   stats: SessionStats | null;
   /** The agent's own final message, shown as "the agent reported", never as evidence. */
   lastAssistantMessage: string | null;
+  /** The Stillwatch modes the session ran in and the guard's decisions. */
+  guard: SessionGuard;
 };
 
 export type GapSeverity = CaptureGap['severity'];

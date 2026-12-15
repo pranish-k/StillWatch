@@ -196,8 +196,40 @@ CREATE TABLE mcp_servers (
 ) STRICT;
 `;
 
+/**
+ * The guard's decisions and the Stillwatch mode each session ran in. Neither
+ * has a foreign key: the guard can decide, and a mode can be noted, before a
+ * session's first event is stored. Session deletes and retention remove them
+ * explicitly, as for gaps.
+ */
+const V3 = `
+CREATE TABLE guard_decisions (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  tool_use_id TEXT,
+  tool_name TEXT,
+  rule TEXT NOT NULL,
+  decision TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  permission_mode TEXT,
+  at REAL NOT NULL
+) STRICT;
+CREATE INDEX guard_decisions_session ON guard_decisions(session_id, at);
+CREATE INDEX guard_decisions_at ON guard_decisions(at);
+
+CREATE TABLE session_modes (
+  session_id TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  first_at REAL NOT NULL,
+  PRIMARY KEY (session_id, mode)
+) STRICT;
+CREATE INDEX session_modes_first ON session_modes(first_at);
+`;
+
 /** All migrations, in order. Append only. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: V1 },
   { version: 2, sql: V2 },
+  { version: 3, sql: V3 },
 ];

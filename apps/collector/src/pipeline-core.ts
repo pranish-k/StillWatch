@@ -17,7 +17,9 @@ import {
 } from './context';
 import type { PipelineDeps } from './deps';
 import { describeError } from './fs-safe';
+import { createGuardService, type GuardHookResponse } from './guard-endpoint';
 import { Importer } from './importer';
+import { LiveConfig } from './live-config';
 import { createFileLogger, type FileLogger } from './logger';
 import type { ImportStats, Pipeline, PipelineOptions } from './pipeline';
 import { DebounceScheduler } from './scheduler';
@@ -41,6 +43,8 @@ export type PipelineInternal = Pipeline & {
   requestAnalysis(sessionId: string): void;
   /** Drops in-memory state for a deleted session. */
   forgetSession(sessionId: string): void;
+  /** Answers the guard endpoint for one request body. Never throws. */
+  answerGuard(body: string): Promise<GuardHookResponse>;
 };
 
 export async function buildPipeline(
@@ -76,6 +80,7 @@ export async function buildPipeline(
       deps,
       store,
       config,
+      liveConfig: new LiveConfig(options.stillwatchHome, config, logger),
       redactor: deps.createRedactor({ fingerprintKey: config.fingerprintKey }),
     };
   } catch (err) {
@@ -85,6 +90,10 @@ export async function buildPipeline(
   }
 
   const snapshots = new SnapshotManager(ctx);
+  const guard = createGuardService(
+    ctx,
+    options.guardBudgetMs === undefined ? {} : { budgetMs: options.guardBudgetMs },
+  );
   const analyzer = new Analyzer(ctx, snapshots);
   const analysisLane = new SerialLane();
   let closed = false;
@@ -107,6 +116,7 @@ export async function buildPipeline(
   let queuedImport: Promise<ImportStats> | null = null;
 
   const forgetSession = (sessionId: string): void => {
+    guard.forget(sessionId);
     scheduler.cancel(sessionId);
     snapshots.forget(sessionId);
     analyzer.forget(sessionId);
@@ -176,6 +186,7 @@ export async function buildPipeline(
       scheduler.schedule(sessionId);
     },
     forgetSession,
+    answerGuard: (body) => guard.answer(body),
     async close() {
       if (closed) return;
       closed = true;

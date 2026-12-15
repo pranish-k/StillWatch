@@ -101,3 +101,142 @@ export type GuardDecision = {
   /** The highest-priority rule that matched. */
   rule: GuardRuleId;
 };
+
+/**
+ * Stillwatch's operating mode, set with `stillwatch mode`.
+ * `watch`: observe only; no guard hook is installed.
+ * `guard`: the guard hook is installed and answers in guard mode `ask`; when
+ * the collector cannot answer, the call goes ahead.
+ * `strict`: guard mode `strict`, and a guard that cannot answer blocks the call.
+ */
+export const STILLWATCH_MODES = ['watch', 'guard', 'strict'] as const;
+export type StillwatchMode = (typeof STILLWATCH_MODES)[number];
+
+/** The mode of a fresh install and of a config written before modes existed. */
+export const DEFAULT_STILLWATCH_MODE: StillwatchMode = 'watch';
+
+/** How strict each mode is, to tell raising the mode from lowering it. */
+export const MODE_RANK: Readonly<Record<StillwatchMode, number>> = {
+  watch: 0,
+  guard: 1,
+  strict: 2,
+};
+
+export function isStillwatchMode(value: unknown): value is StillwatchMode {
+  return typeof value === 'string' && (STILLWATCH_MODES as readonly string[]).includes(value);
+}
+
+/** The guard mode a Stillwatch mode decides with, or `null` when the guard is off. */
+export function guardModeFor(mode: StillwatchMode): GuardMode | null {
+  return mode === 'watch' ? null : mode === 'strict' ? 'strict' : 'ask';
+}
+
+/** Oldest Claude Code version that honors `onFailure: "block"` on a hook, which `strict` needs. */
+export const MIN_CLAUDE_CODE_STRICT = '2.1.295';
+
+/** Path of the collector's guard endpoint, which Claude Code calls before a tool runs. */
+export const GUARD_HOOK_PATH = '/hook/pre-tool-use';
+
+/** Seconds Claude Code waits for the guard before it gives up on the hook. */
+export const GUARD_HOOK_TIMEOUT_SEC = 2;
+
+/**
+ * What the settings file holds for the guard hook: `none`, Stillwatch's entry
+ * for `guard` or `strict` mode exactly as this version writes it, or
+ * `different` when an entry exists but differs (another port or an older shape).
+ */
+export type GuardHookState = 'none' | 'guard' | 'strict' | 'different';
+
+export type GuardHookStatus = {
+  /** The mode in Stillwatch's config. */
+  mode: StillwatchMode;
+  hook: GuardHookState;
+  /** True when the settings file holds exactly the entry the mode needs (none for `watch`). */
+  matches: boolean;
+};
+
+/** One decision the live guard made, as stored with its session. Text is redacted. */
+export type GuardDecisionRecord = {
+  id: string;
+  sessionId: string;
+  /** Claude Code's tool use id, which links the decision to the call's events. */
+  toolUseId: string | null;
+  toolName: string | null;
+  rule: GuardRuleId;
+  decision: GuardDecision['decision'];
+  reason: string;
+  /** The Stillwatch mode the guard decided in. */
+  mode: StillwatchMode;
+  /** The call's Claude Code permission mode, such as `default` or `bypassPermissions`. */
+  permissionMode: string | null;
+  at: number;
+};
+
+/**
+ * What happened to a call after the guard's decision, worked out from later events:
+ * `approved`: the guard asked and the call ran, so the user approved it.
+ * `declined`: the guard asked and the call never ran.
+ * `refused`: the guard refused the call, so it did not run.
+ * `bypassed`: the guard asked, and the call ran without a prompt because the
+ * session was in `bypassPermissions` mode, where Claude Code ignores `ask`.
+ * `pending`: nothing has happened to the call yet.
+ */
+export const GUARD_OUTCOMES = ['approved', 'declined', 'refused', 'bypassed', 'pending'] as const;
+export type GuardOutcome = (typeof GUARD_OUTCOMES)[number];
+
+export type GuardDecisionView = GuardDecisionRecord & {
+  outcome: GuardOutcome;
+  /** The call's `tool.pre` event, for a link to the timeline, or `null` when not recorded. */
+  eventId: string | null;
+};
+
+/** The guard's part of a session: the modes it ran in and the decisions made. */
+export type SessionGuard = {
+  /** Stillwatch modes active while the session was recorded, in the order first seen. */
+  modes: StillwatchMode[];
+  /** Oldest first. */
+  decisions: GuardDecisionView[];
+};
+
+/** What later events say about a guarded call, for `guardOutcome`. */
+export type GuardCallEvidence = {
+  /** The call ran: a `tool.post`, or a `tool.failure` that was not an abort, has its tool use id. */
+  ran: boolean;
+  /** Claude Code reported the call denied (`permission.denied`) or aborted before it ran. */
+  denied: boolean;
+  /** The session moved on after the decision: a later batch end, turn end, prompt, or session end. */
+  movedOn: boolean;
+};
+
+/** What happened to a call after the guard's decision. Pure. */
+export function guardOutcome(
+  record: Pick<GuardDecisionRecord, 'decision' | 'permissionMode'>,
+  evidence: GuardCallEvidence,
+): GuardOutcome {
+  if (record.decision === 'deny') return 'refused';
+  if (evidence.ran) return record.permissionMode === 'bypassPermissions' ? 'bypassed' : 'approved';
+  if (evidence.denied || evidence.movedOn) return 'declined';
+  return 'pending';
+}
+
+/** How the timeline and reports name a decision. */
+export const GUARD_DECISION_LABEL: Readonly<Record<GuardDecision['decision'], string>> = {
+  ask: 'Stillwatch asked before this',
+  deny: 'Stillwatch refused this',
+};
+
+/** How the timeline and reports name an outcome. */
+export const GUARD_OUTCOME_LABEL: Readonly<Record<GuardOutcome, string>> = {
+  approved: 'you approved',
+  declined: 'you declined',
+  refused: 'it did not run',
+  bypassed: 'ran without a prompt because of bypassPermissions',
+  pending: 'waiting for an answer',
+};
+
+/** How the CLI, reports, and dashboard name each mode. */
+export const MODE_LABEL: Readonly<Record<StillwatchMode, string>> = {
+  watch: 'watch (observe only)',
+  guard: 'guard (asks before risky calls)',
+  strict: 'strict (refuses tampering and secrets sent, blocks when the guard is down)',
+};

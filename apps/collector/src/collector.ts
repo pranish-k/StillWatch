@@ -77,6 +77,7 @@ export async function runCollectorWith(
       onSessionDeleted: (sessionId) => {
         p.forgetSession(sessionId);
       },
+      answerGuard: (body) => p.answerGuard(body),
     });
     await updatePidLock(paths.pidFile, { pid, port: server.port, startedAt });
   } catch (err) {
@@ -149,6 +150,7 @@ const UNKNOWN_HOOKS: HookInstallStatus = {
   hookScriptOk: false,
   claudeVersion: null,
   compatible: null,
+  guard: { mode: 'watch', hook: 'none', matches: true },
 };
 
 async function buildStatus(
@@ -179,6 +181,11 @@ async function buildStatus(
     warnings.push(
       `Hooks are from an older version for: ${hooks.outdated.join(', ')}. Run 'stillwatch install' again.`,
     );
+  if (hooks.installed && !hooks.guard.matches) {
+    warnings.push(
+      `The guard hook does not match ${hooks.guard.mode} mode (found: ${hooks.guard.hook}). Run 'stillwatch mode ${hooks.guard.mode}' to fix it.`,
+    );
+  }
   const counts = p.store.counts();
   return {
     version,

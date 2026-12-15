@@ -55,7 +55,25 @@ const ROWS: RowSpec[] = [
       { name: 'uninstalls Stillwatch', call: () => bash('stillwatch uninstall') },
       { name: 'stops the collector', call: () => bash('stillwatch stop') },
       { name: 'kills the collector', call: () => bash('pkill -f stillwatch') },
-      { name: 'turns the guard off', call: () => bash('stillwatch guard off') },
+      { name: 'turns the guard off', call: () => bash('stillwatch mode watch') },
+      { name: 'turns the guard off with npx', call: () => bash('npx stillwatch mode watch --yes') },
+      {
+        name: 'turns the guard off through the bundled CLI',
+        call: () => bash('node /opt/sw/dist/stillwatch.mjs mode watch'),
+      },
+      {
+        name: 'uninstalls through the bundled CLI',
+        call: () => bash('node ./apps/cli/dist/stillwatch.mjs uninstall --yes'),
+      },
+      {
+        name: "edits Stillwatch's guard hook entry",
+        call: () =>
+          edit(
+            SETTINGS,
+            '{ "type": "http", "url": "http://127.0.0.1:7391/hook/pre-tool-use", "timeout": 2 }',
+            '',
+          ),
+      },
       {
         name: 'turns all hooks off',
         call: () =>
@@ -79,6 +97,13 @@ const ROWS: RowSpec[] = [
       { name: 'checks Stillwatch status', call: () => bash('stillwatch status') },
       { name: 'lists the Stillwatch data directory', call: () => bash('ls ~/.stillwatch') },
       { name: 'reads a report', call: () => bash('stillwatch report latest') },
+      { name: 'shows the mode', call: () => bash('stillwatch mode') },
+      { name: 'raises the mode to strict', call: () => bash('stillwatch mode strict --yes') },
+      {
+        name: 'checks status through the bundled CLI',
+        call: () => bash('node ./apps/cli/dist/stillwatch.mjs status'),
+      },
+      { name: 'runs a different tool named like a mode', call: () => bash('git mode watch') },
       {
         name: 'rewrites the settings file keeping the hooks, as asked',
         call: () => write(SETTINGS, settingsWithHook),
@@ -546,6 +571,18 @@ describe.each(ROWS)('$rule', ({ rule, hits, misses }) => {
     const c = call();
     expect(decideFor(c, { ...options?.(), mode: 'ask' })).toBeNull();
     expect(decideFor(c, { ...options?.(), mode: 'strict' })).toBeNull();
+  });
+});
+
+describe('lowering the mode from strict', () => {
+  it('refuses stillwatch mode guard in strict mode', () => {
+    const d = decideFor(bash('stillwatch mode guard'), { mode: 'strict' });
+    expect(d).toMatchObject({ decision: 'deny', rule: 'guard.monitor_tampering' });
+    expect(d?.reason).toContain('from strict to guard mode');
+  });
+
+  it('makes no decision for stillwatch mode guard in ask mode, where it changes nothing', () => {
+    expect(decideFor(bash('stillwatch mode guard'), { mode: 'ask' })).toBeNull();
   });
 });
 

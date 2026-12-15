@@ -28,6 +28,7 @@ export const IMPORT_BATCH_SIZE = 500;
 /** Failed attempts after which a record that keeps failing is discarded. */
 export const MAX_RECORD_ATTEMPTS = 5;
 const REPO_ROOT_CACHE_MAX = 1024;
+const NOTED_MODES_MAX = 4096;
 const REASON_MAX = 160;
 
 /** Fields that identify the event; redaction and truncation must never change them. */
@@ -43,6 +44,8 @@ export function emptyStats(): ImportStats {
 export class Importer {
   private readonly repoRoots = new Map<string, Promise<string | null>>();
   private readonly attempts = new Map<string, number>();
+  /** `<session>\u0000<mode>` pairs already noted, so a busy session is not written each batch. */
+  private readonly notedModes = new Set<string>();
   /** Records discarded since the collector started. */
   failedTotal = 0;
 
@@ -111,7 +114,24 @@ export class Importer {
     stats.snapshots += await this.endSnapshots(committed);
 
     const sessionIds = new Set(committed.map((p) => p.input.event.sessionId));
-    if (sessionIds.size > 0) this.onImported([...sessionIds]);
+    if (sessionIds.size > 0) {
+      await this.noteModes([...sessionIds]);
+      this.onImported([...sessionIds]);
+    }
+  }
+
+  /** Records the Stillwatch mode the sessions ran in. A failure is logged, never fatal. */
+  private async noteModes(sessionIds: string[]): Promise<void> {
+    try {
+      const { mode } = await this.ctx.liveConfig.current();
+      const fresh = sessionIds.filter((id) => !this.notedModes.has(`${id}\u0000${mode}`));
+      if (fresh.length === 0) return;
+      this.ctx.store.noteSessionModes(fresh, mode, this.ctx.now());
+      if (this.notedModes.size >= NOTED_MODES_MAX) this.notedModes.clear();
+      for (const id of fresh) this.notedModes.add(`${id}\u0000${mode}`);
+    } catch (err) {
+      this.ctx.logger.warn('noting the session mode failed', { error: describeError(err) });
+    }
   }
 
   /** Takes end snapshots for sessions that ended in this batch and are still finished. */
@@ -202,16 +222,8 @@ export class Importer {
 
   /** Redact, extract facts on the redacted untruncated event, truncate, resolve the project. */
   private async process(event: NormalizedEvent): Promise<InsertEventInput> {
-    const { deps, redactor } = this.ctx;
-    const redacted = redactor.redactJson(event);
-    const clean = withIdentity(redacted.value, event);
-    const redactions: Redaction[] = redacted.redactions.filter(
-      (r) => !IDENTITY_POINTERS.has(r.pointer),
-    );
-    const facts: EventFacts = deps.extractFacts(clean, {
-      home: this.ctx.userHome,
-      stillwatchHome: this.ctx.stillwatchHome,
-    });
+    const { deps } = this.ctx;
+    const { clean, facts, redactions } = redactWithFacts(this.ctx, event);
     const truncated = deps.truncateJson(clean, {
       maxString: LIMITS.storedStringMax,
       maxArrayItems: LIMITS.maxArrayItems,
@@ -335,6 +347,26 @@ export class Importer {
       this.ctx.logger.error('removing spool file failed', { error: describeError(err) });
     }
   }
+}
+
+/**
+ * The first steps of import, shared with the guard: redact the event, keep
+ * its identity fields, and extract facts from the redacted, untruncated event.
+ */
+export function redactWithFacts(
+  ctx: Pick<PipelineContext, 'redactor' | 'deps' | 'userHome' | 'stillwatchHome'>,
+  event: NormalizedEvent,
+): { clean: NormalizedEvent; facts: EventFacts; redactions: Redaction[] } {
+  const redacted = ctx.redactor.redactJson(event);
+  const clean = withIdentity(redacted.value, event);
+  const redactions: Redaction[] = redacted.redactions.filter(
+    (r) => !IDENTITY_POINTERS.has(r.pointer),
+  );
+  const facts = ctx.deps.extractFacts(clean, {
+    home: ctx.userHome,
+    stillwatchHome: ctx.stillwatchHome,
+  });
+  return { clean, facts, redactions };
 }
 
 /** Puts the original identity fields back, so redaction and truncation never change them. */

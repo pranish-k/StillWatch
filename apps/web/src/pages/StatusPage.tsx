@@ -1,4 +1,4 @@
-import type { StatusResponse } from '@stillwatch/schema';
+import type { StatusResponse, StillwatchMode } from '@stillwatch/schema';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useApi } from '../api/context';
 import { errorMessage } from '../api/errors';
@@ -46,7 +46,12 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function hooksHealth(status: StatusResponse): Health {
   const { hooks } = status;
   if (!hooks.installed || !hooks.hookScriptOk) return 'bad';
-  if (hooks.missing.length > 0 || hooks.outdated.length > 0 || hooks.compatible === false)
+  if (
+    hooks.missing.length > 0 ||
+    hooks.outdated.length > 0 ||
+    hooks.compatible === false ||
+    !hooks.guard.matches
+  )
     return 'warn';
   return 'ok';
 }
@@ -57,6 +62,18 @@ function spoolHealth(status: StatusResponse, now: number): Health {
   if (spool.pending > 100) return 'warn';
   return 'ok';
 }
+
+const MODE_NAME: Record<StillwatchMode, string> = {
+  watch: 'Watch',
+  guard: 'Guard',
+  strict: 'Strict',
+};
+
+const MODE_NOTE: Record<StillwatchMode, string> = {
+  watch: 'records only',
+  guard: 'asks before risky calls',
+  strict: 'refuses tampering and secrets sent',
+};
 
 const SCOPE_LABEL = { user: 'All projects', project: 'This project', local: 'This project, local' };
 
@@ -122,6 +139,13 @@ function StatusBody({ status, now }: { status: StatusResponse; now: number }) {
             <Row label="Installed">
               {hooks.installed ? (hooks.scope !== null ? SCOPE_LABEL[hooks.scope] : 'Yes') : 'No'}
             </Row>
+            <Row label="Mode">
+              {MODE_NAME[hooks.guard.mode]}
+              <span className="muted"> ({MODE_NOTE[hooks.guard.mode]})</span>
+              {!hooks.guard.matches ? (
+                <span className="tag tag-warn">Guard hook does not match</span>
+              ) : null}
+            </Row>
             {hooks.settingsPath !== null ? (
               <Row label="Settings">
                 <span className="mono break">
@@ -165,6 +189,8 @@ function StatusBody({ status, now }: { status: StatusResponse; now: number }) {
           hooks.missing.length > 0 ||
           hooks.outdated.length > 0 ? (
             <Command text="stillwatch install" />
+          ) : !hooks.guard.matches ? (
+            <Command text={`stillwatch mode ${hooks.guard.mode}`} />
           ) : null}
         </Card>
 

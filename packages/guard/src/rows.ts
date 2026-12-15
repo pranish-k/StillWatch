@@ -16,9 +16,11 @@ import {
   baseName,
   isRecord,
   pathKey,
+  type CommandFact,
   type FileAccess,
   type GuardEvent,
   type GuardInput,
+  type GuardMode,
   type GuardRuleId,
   type PathClassification,
   type RuleId,
@@ -81,13 +83,75 @@ function monitorTampering(row: Row): string | null {
       return `this stops or removes Stillwatch (${value(s.detail)}), so nothing more of this session would be recorded.`;
     }
   }
-  const guardOff = call.facts.commands.find(
-    (c) => c.program === 'stillwatch' && c.args.join(' ').includes('guard off'),
-  );
-  if (guardOff !== undefined) {
-    return 'this turns off the Stillwatch guard (stillwatch guard off).';
+  for (const command of call.facts.commands) {
+    const lowered = lowersStillwatch(command, row.input.mode);
+    if (lowered !== null) return lowered;
   }
   return hookEntries(row);
+}
+
+/** Runners that start a package's command by name: `npx stillwatch ...`. */
+const PACKAGE_RUNNERS = new Set(['npx', 'pnpx', 'bunx']);
+/** Runners that take a subcommand first: `pnpm dlx stillwatch ...`. */
+const PACKAGE_RUNNER_SUBCOMMANDS: Readonly<Record<string, readonly string[]>> = {
+  pnpm: ['dlx', 'exec'],
+  yarn: ['dlx', 'exec'],
+  npm: ['exec'],
+  bun: ['x'],
+};
+const SCRIPT_RUNNERS = new Set(['node', 'bun', 'deno', 'tsx']);
+/** The CLI by file name: `stillwatch`, `stillwatch.mjs`, or the npm package `stillwatch@1.2.3`. */
+const STILLWATCH_FILE = /(^|\/)stillwatch(\.[cm]?[jt]s)?$/i;
+const STILLWATCH_PACKAGE = /^stillwatch(@[\w.-]+)?$/i;
+
+/** The arguments a command gives the Stillwatch CLI, or `null` when it does not run it. */
+function stillwatchArgs(command: CommandFact): string[] | null {
+  const { program, args } = command;
+  if (program === 'stillwatch') return args;
+  const operand = (from: number): number =>
+    args.findIndex((a, i) => i >= from && !a.startsWith('-'));
+  if (PACKAGE_RUNNERS.has(program)) {
+    const at = operand(0);
+    return at !== -1 && STILLWATCH_PACKAGE.test(args[at] ?? '') ? args.slice(at + 1) : null;
+  }
+  const subs = PACKAGE_RUNNER_SUBCOMMANDS[program];
+  if (subs !== undefined) {
+    const sub = operand(0);
+    if (sub === -1 || !subs.includes(args[sub] ?? '')) return null;
+    const at = operand(sub + 1);
+    return at !== -1 && STILLWATCH_PACKAGE.test(args[at] ?? '') ? args.slice(at + 1) : null;
+  }
+  if (SCRIPT_RUNNERS.has(program)) {
+    const at = operand(0);
+    return at !== -1 && STILLWATCH_FILE.test(args[at] ?? '') ? args.slice(at + 1) : null;
+  }
+  return null;
+}
+
+/**
+ * Lowering Stillwatch through its own CLI: `stillwatch mode watch`, `stillwatch
+ * mode guard` while in strict mode, or uninstalling, stopping, or deleting
+ * data, however the CLI is started. `stillwatch mode` alone, `stillwatch
+ * status`, and raising the mode are fine.
+ */
+function lowersStillwatch(command: CommandFact, mode: GuardMode): string | null {
+  const args = stillwatchArgs(command);
+  if (args === null) return null;
+  const words = args.filter((a) => !a.startsWith('-'));
+  const [sub, target] = words;
+  if (sub === 'mode') {
+    if (target === 'watch') {
+      return 'this turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.';
+    }
+    if (target === 'guard' && mode === 'strict') {
+      return 'this lowers Stillwatch from strict to guard mode (stillwatch mode guard), so it would stop refusing calls and stop blocking when it cannot answer.';
+    }
+    return null;
+  }
+  if (sub === 'uninstall' || sub === 'stop' || sub === 'delete-data') {
+    return `this stops or removes Stillwatch (stillwatch ${sub}), so nothing more of this session would be recorded.`;
+  }
+  return null;
 }
 
 /** Edits to the settings file that holds Stillwatch's hook entries. */
@@ -98,8 +162,9 @@ function hookEntries(row: Row): string | null {
   const access = row.call.facts.files.find((f) => isWrite(f) && pathKey(f.path) === target);
   if (access === undefined) return null;
   const where = show(row, install.settingsPath);
+  // The capture hooks name the hook script; the guard hook names the collector's endpoint.
   const ours = (text: string): boolean =>
-    text.includes(install.hookScript) || /stillwatch/i.test(text);
+    text.includes(install.hookScript) || /stillwatch|hook\/pre-tool-use/i.test(text);
   const input = row.call.tool?.input ?? {};
   if (access.via === 'shell') {
     const command = row.call.tool?.command ?? '';

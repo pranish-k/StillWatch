@@ -4,6 +4,7 @@
  */
 import type { PathClass } from './facts';
 import type { RiskLevel, RuleId, Severity } from './findings';
+import type { GuardDecision, GuardOutcome, GuardRuleId, StillwatchMode } from './guard';
 import type {
   Artifact,
   ArtifactKind,
@@ -54,6 +55,31 @@ export type ReportRelated = {
   kind: SessionLink['kind'];
 };
 
+export type ReportGuardDecision = {
+  id: string;
+  /** The call's `tool.pre` event, or `null` when it was not recorded. */
+  eventId: string | null;
+  toolName: string | null;
+  rule: GuardRuleId;
+  decision: GuardDecision['decision'];
+  /** "Stillwatch asked before this" or "Stillwatch refused this". */
+  label: string;
+  reason: string;
+  outcome: GuardOutcome;
+  /** For example "you approved". */
+  outcomeLabel: string;
+  at: number;
+};
+
+export type ReportGuard = {
+  /** Stillwatch modes active while the session was recorded, in the order first seen. */
+  modes: StillwatchMode[];
+  /** One plain sentence: the mode and what the guard did. */
+  summary: string;
+  /** Oldest first. */
+  decisions: ReportGuardDecision[];
+};
+
 export type SessionReport = {
   v: number;
   generatedAt: number;
@@ -99,4 +125,6 @@ export type SessionReport = {
   subagents: { id: string; type: string | null }[];
   /** Standing statement of what the report cannot see. */
   limits: string[];
+  /** The guard's section, or `null` when no mode was recorded for the session (recorded before modes existed). */
+  guard: ReportGuard | null;
 };

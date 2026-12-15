@@ -161,7 +161,8 @@ Pre-tester builds stay on `0.0.x`, because semver sorts `0.1.0-dev` after `0.1.0
 The npm package is `apps/cli`, published as `stillwatch` ([ADR-031](decisions/README.md#adr-031-publish-one-npm-package-mit-licensed-with-alpha-versions-on-latest)).
 
 1. Set the version in `apps/cli/package.json`, then run `pnpm check`.
-   For the next alpha, run `npm version prerelease --preid alpha --no-git-tag-version --workspaces-update=false` in `apps/cli`.
+   In `apps/cli`, run `npm version patch --no-git-tag-version --workspaces-update=false`, or `minor` in place of `patch`.
+   A version with a suffix, such as `0.2.0-beta.1`, is a prerelease: npm gives it only to `npm install -g stillwatch@next` ([ADR-043](decisions/README.md#adr-043-010-is-the-first-full-release)).
 2. Run `pnpm pack:cli`, which builds everything and writes `stillwatch-<version>.tgz` at the repository root.
    Packing fails if the build is missing the CLI bundle, the dashboard, the sandbox image's files, or `THIRD_PARTY_NOTICES.md`.
 3. Test the tarball in a sandbox with a temporary `HOME`, npm prefix, and npm cache, and a free `port` in the sandbox `config.json`: `npx <tarball> install`, delete the npm cache, and check that a hook event still starts the collector.

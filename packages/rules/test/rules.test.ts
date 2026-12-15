@@ -186,12 +186,14 @@ const CASES: { id: RuleId; severity: string; hit: Scenario; miss: Scenario }[] =
 ];
 
 describe('rules', () => {
-  it('covers every defined rule except the cross-session and status rules tested below', () => {
+  it('covers every defined rule except the cross-session, status, and sandbox rules tested elsewhere', () => {
     const tested = new Set<string>([
       ...CASES.map((c) => c.id),
       'memory.note_loaded',
       'session.interrupted_with_changes',
     ]);
+    // The sandbox rules read sandbox runs, not events: sandbox.test.ts.
+    for (const { id, category } of RULES) if (category === 'sandbox') tested.add(id);
     expect(RULES.map((r) => r.id).filter((id) => !tested.has(id))).toEqual([]);
   });
 

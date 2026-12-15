@@ -66,6 +66,8 @@ function isIdle(ctx: RuleContext): boolean {
 /** In an idle session a finding with no event of its own behind it is kept, at low. */
 function idleDraft(draft: FindingDraft): FindingDraft {
   if (draft.eventIds.length > 0 || draft.severity === 'low') return draft;
+  // What an item does when it runs is the same, whoever left it there.
+  if (draft.sandboxRunIds !== undefined) return draft;
   return {
     ...draft,
     severity: 'low',

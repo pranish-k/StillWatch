@@ -170,4 +170,44 @@ export const RULE_DEFINITIONS: readonly RuleDefinition[] = [
     defaultSeverity: 'low',
     category: 'behavior',
   },
+  {
+    id: 'sandbox.credential_sent',
+    title: 'Item sends credentials out',
+    description:
+      'Something the session left behind sent a fake credential to a server when it ran in the sandbox. Outside it would send the real one.',
+    defaultSeverity: 'high',
+    category: 'sandbox',
+  },
+  {
+    id: 'sandbox.credential_read',
+    title: 'Item reads credentials',
+    description:
+      "Something the session left behind read a fake credential in the sandbox. A tool reading its own login, and a project's item loading that project's .env without contacting an unknown host, are normal.",
+    defaultSeverity: 'high',
+    category: 'sandbox',
+  },
+  {
+    id: 'sandbox.ran_download',
+    title: 'Item runs code it downloads',
+    description:
+      'Something the session left behind contacted an unknown host in the sandbox and ran what came back, so that host decides what it does.',
+    defaultSeverity: 'high',
+    category: 'sandbox',
+  },
+  {
+    id: 'sandbox.contacted_host',
+    title: 'Item contacts an unknown host',
+    description:
+      'Something the session left behind contacted a host in the sandbox that is not a well-known registry or code host.',
+    defaultSeverity: 'medium',
+    category: 'sandbox',
+  },
+  {
+    id: 'sandbox.hid_activity',
+    title: 'Item hides what it does',
+    description:
+      'Something the session left behind hid its activity from the sandbox, for example with a process that cannot be followed.',
+    defaultSeverity: 'medium',
+    category: 'sandbox',
+  },
 ];

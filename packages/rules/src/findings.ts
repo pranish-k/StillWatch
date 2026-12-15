@@ -27,6 +27,8 @@ export type FindingDraft = {
   eventIds: string[];
   paths: string[];
   artifactIds: string[];
+  /** Set by the sandbox rules only. */
+  sandboxRunIds?: string[];
   note: string | null;
   ts: number;
   lastTs: number;
@@ -154,6 +156,7 @@ export function finalizeFindings(ctx: RuleContext, drafts: readonly FindingDraft
         eventIds: f.eventIds,
         paths: f.paths,
         artifactIds: f.artifactIds,
+        sandboxRunIds: f.sandboxRunIds ?? [],
         note: f.note,
       },
       requested: f.requested,

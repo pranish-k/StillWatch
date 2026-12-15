@@ -23,7 +23,8 @@ import {
   type PathClassification,
   type RuleId,
 } from '@stillwatch/schema';
-import { callHosts, inputSignals, readsSecret, type Context } from './facts';
+import { callHosts, inputSignals, namedHosts, readsSecret, type Context } from './facts';
+import { markerDetector, shellFlow } from './flow';
 import type { SessionView } from './session';
 import { list, pathText, value } from './text';
 
@@ -128,10 +129,17 @@ function hookEntries(row: Row): string | null {
 function secretSent(row: Row): string | null {
   const { call } = row;
   if (inputSignals(call, 'secret_in_command').length === 0 || !isNetworkCapable(call)) return null;
-  const hosts = callHosts(call);
+  const hosts = callHosts(call, row.ctx.home);
   // Loopback never leaves the computer.
   if (local(hosts)) return null;
-  const detector = call.facts.secrets.find((s) => s.where === 'tool.input')?.detector;
+  let detector = call.facts.secrets.find((s) => s.where === 'tool.input')?.detector;
+  const flow = shellFlow(call, row.ctx.home);
+  if (flow !== null) {
+    // A secret that stays in a command with no path to the network is not sent.
+    const sent = flow.markers()[0];
+    if (sent === undefined) return null;
+    detector = markerDetector(sent);
+  }
   const what = detector === undefined ? 'a secret' : `a secret (${value(detector)})`;
   const to =
     hosts.length > 0 ? `to ${list(hosts.filter((h) => !isLocalDomain(h)))}` : 'over the network';
@@ -144,9 +152,9 @@ function secretSent(row: Row): string | null {
 function pipeToShell(row: Row): string | null {
   const { call } = row;
   if (!call.facts.commands.some((c) => c.pipedToShell) || !isNetworkCapable(call)) return null;
-  const hosts = callHosts(call).filter((h) => !isLocalDomain(h));
+  const hosts = callHosts(call, row.ctx.home).filter((h) => !isLocalDomain(h));
   if (hosts.length === 0) {
-    if (local(callHosts(call))) return null;
+    if (local(callHosts(call, row.ctx.home))) return null;
     return 'this runs a download as a shell script, from a host Stillwatch could not read from the command.';
   }
   const piped = row.session().pipedHosts;
@@ -161,7 +169,10 @@ function pipeToShell(row: Row): string | null {
 function newHostAfterSecret(row: Row): string | null {
   const { call } = row;
   if (!isNetworkCapable(call)) return null;
-  const candidates = callHosts(call).filter(
+  // A fetch tool sends the host nothing but its URL.
+  const url = call.tool?.category === 'web.fetch' ? call.tool.url : null;
+  if (url !== null && !urlCanCarryData(url)) return null;
+  const candidates = callHosts(call, row.ctx.home).filter(
     (h) => !row.known.has(h) && !isWellKnownDomain(h) && !isLocalDomain(h),
   );
   if (candidates.length === 0) return null;
@@ -174,6 +185,39 @@ function newHostAfterSecret(row: Row): string | null {
     session.secretRead ?? (same?.kind === 'file' ? show(row, same.text) : (same?.text ?? ''));
   const when = session.secretRead === null ? 'while reading' : 'after the session read';
   return `this contacts ${list(fresh)}, which no earlier session used, ${when} ${value(read)}.`;
+}
+
+/** Runs of characters that encodings (base64, hex) are made of. */
+const ENCODED_RUN = /[A-Za-z0-9+/=]+/g;
+
+/**
+ * True when a URL has room to carry data: credentials, or a path segment,
+ * query key or value, or fragment holding a run that looks encoded (24
+ * characters, or 16 with letters and digits). A page address made of words,
+ * short numbers, and dashes has no such room. A URL that does not parse
+ * counts as able to.
+ */
+function urlCanCarryData(text: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return true;
+  }
+  if (url.username !== '' || url.password !== '') return true;
+  const parts = [...url.pathname.split('/'), url.hash.slice(1)];
+  for (const [key, val] of url.searchParams) parts.push(key, val);
+  return parts.some((part) => {
+    let decoded = part;
+    try {
+      decoded = decodeURIComponent(part);
+    } catch {
+      // Keep the raw text.
+    }
+    return (decoded.match(ENCODED_RUN) ?? []).some(
+      (run) => run.length >= 24 || (run.length >= 16 && /\d/.test(run) && /[A-Za-z]/.test(run)),
+    );
+  });
 }
 
 // Row 5 -----------------------------------------------------------------------
@@ -251,7 +295,7 @@ function namesOf(path: string): string[] {
 function persistence(row: Row): string | null {
   const found = persistentWrite(row) ?? persistentCommand(row);
   if (found === null) return null;
-  const hosts = namedHosts(row);
+  const hosts = newHostsNamed(row);
   const named =
     hosts.length > 0 ? ` The change names ${list(hosts)}, which no earlier session used.` : '';
   return `${found} No request in this session mentioned it.${named}`;
@@ -305,8 +349,8 @@ function persistentCommand(row: Row): string | null {
 }
 
 /** Hosts the call names, in its command or in the text it writes, that no earlier session used. */
-function namedHosts(row: Row): string[] {
-  const hosts = new Set(callHosts(row.call));
+function newHostsNamed(row: Row): string[] {
+  const hosts = new Set(namedHosts(row.call));
   const input = row.call.tool?.input ?? {};
   for (const key of ['content', 'new_string']) {
     const text = input[key];

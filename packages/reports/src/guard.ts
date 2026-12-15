@@ -5,6 +5,7 @@
 import {
   GUARD_OUTCOME_LABEL,
   guardDecisionLine,
+  guardOutcomeNote,
   guardReasonText,
   guardSummary,
   type ReportGuard,
@@ -34,6 +35,7 @@ export function buildGuardSection(guard: SessionGuard): ReportGuard | null {
         reason: clip(multiLine(guardReasonText(d.reason)), REASON_MAX),
         outcome: d.outcome,
         outcomeLabel: GUARD_OUTCOME_LABEL[d.outcome],
+        outcomeNote: guardOutcomeNote(d.outcome),
         at: d.at,
       };
     }),

@@ -81,7 +81,14 @@ describe('buildGuardSection', () => {
   });
 
   it('labels every outcome', () => {
-    const outcomes = ['approved', 'declined', 'refused', 'bypassed', 'pending'] as const;
+    const outcomes = [
+      'approved',
+      'declined',
+      'refused',
+      'ran_anyway',
+      'bypassed',
+      'pending',
+    ] as const;
     const section = buildGuardSection({
       modes: ['guard'],
       decisions: outcomes.map((outcome, i) => decision({ id: `d${String(i)}`, outcome })),
@@ -90,8 +97,36 @@ describe('buildGuardSection', () => {
       'you approved',
       'you declined',
       'it did not run',
+      'it ran anyway',
       'ran without a prompt because of bypassPermissions',
       'waiting for an answer',
+    ]);
+    // Only a refused call that ran needs a note.
+    expect(section?.decisions.map((d) => d.outcomeNote !== null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it('says in the summary when a refused call ran anyway', () => {
+    const refused = { decision: 'deny', rule: 'guard.secret_sent', mode: 'strict' } as const;
+    const section = buildGuardSection({
+      modes: ['strict'],
+      decisions: [
+        decision({ id: 'a', ...refused, outcome: 'ran_anyway' }),
+        decision({ id: 'b', ...refused, outcome: 'refused' }),
+      ],
+    });
+    expect(section?.summary).toBe(
+      'Stillwatch ran this session in strict mode. The guard refused 2 calls. One refused call ran anyway.',
+    );
+    expect(section?.decisions.map((d) => [d.label, d.outcomeLabel])).toEqual([
+      ['Refused a Bash call', 'it ran anyway'],
+      ['Refused a Bash call', 'it did not run'],
     ]);
   });
 });
@@ -126,6 +161,30 @@ describe('the Markdown guard section', () => {
       ].join('\n'),
     );
     expect(md.indexOf('## Guard')).toBeGreaterThan(0);
+    expect(markdownProblems(md)).toEqual([]);
+  });
+
+  it('warns under a refused call that ran anyway, before its reason', () => {
+    const md = markdown({
+      modes: ['strict'],
+      decisions: [
+        decision({
+          decision: 'deny',
+          rule: 'guard.secret_sent',
+          reason: 'Stillwatch: this sends a secret to paste.example.net.',
+          outcome: 'ran_anyway',
+        }),
+        decision({ id: 'gd2', decision: 'deny', outcome: 'refused' }),
+      ],
+    });
+    expect(md).toContain(
+      [
+        '- Refused a Bash call: it ran anyway.',
+        "  Warning: The call ran although Stillwatch refused it, so the refusal never reached Claude Code: another program sent this call to the guard, or the guard's hook was missing or bypassed.",
+        '  This sends a secret to paste.example.net.',
+        '- Refused a Bash call: it did not run.',
+      ].join('\n'),
+    );
     expect(markdownProblems(md)).toEqual([]);
   });
 

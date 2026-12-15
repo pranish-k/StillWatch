@@ -69,6 +69,8 @@ export type ReportGuardDecision = {
   outcome: GuardOutcome;
   /** For example "you approved". */
   outcomeLabel: string;
+  /** Why the outcome matters, when it needs saying (`guardOutcomeNote`), else `null`. */
+  outcomeNote: string | null;
   at: number;
 };
 

@@ -1,6 +1,7 @@
 import {
   GUARD_DECISION_LABEL,
   guardReasonText,
+  guardTagLabel,
   GUARD_OUTCOME_LABEL,
   MAIN_AGENT_ID,
   type EventView,
@@ -143,7 +144,7 @@ function EventRow({
             className={`tag ${guard.decision === 'deny' ? 'tag-bad' : 'tag-warn'}`}
             title={guardSentence(guard)}
           >
-            {guard.decision === 'deny' ? 'Refused' : 'Asked'}
+            {guardTagLabel(guard.decision, guard.outcome)}
           </span>
         ) : null}
         {failed ? <span className="tag tag-bad">Failed</span> : null}

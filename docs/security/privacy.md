@@ -17,11 +17,11 @@ Directories are mode 0700 and files are mode 0600, so other users on the compute
 | Path | What it holds |
 | --- | --- |
 | `config.json` | Port, retention period, mode and when each mode was set, the auth secret, the redaction fingerprint key, and a record of what install changed |
-| `stillwatch.db` | Redacted events, facts, findings, snapshots, session reports, guard checks and decisions, and session modes |
+| `stillwatch.db` | Redacted events, facts, findings, snapshots, session reports, guard checks and decisions, session modes, and sandbox results |
 | `spool/tmp/`, `spool/new/` | Raw hook payloads waiting for import |
 | `bin/hook.sh` | The capture hook |
 | `backups/` | Copies of your Claude Code settings file taken before install and before a mode change edits it |
-| `sandbox/` | During a sandbox run only, the item, its project's files, and fake credentials |
+| `sandbox/` | During a sandbox run only, the item, its project's files, and fake credentials; deleted when the run ends |
 | `logs/collector.log` | Collector log lines with metadata only, never payload content |
 
 ## What is stored
@@ -33,7 +33,13 @@ Directories are mode 0700 and files are mode 0600, so other users on the compute
 - **Guard decisions**, one per call the guard asked about or refused: the session id, the tool use id and tool name, the rule, `ask` or `deny`, the redacted reason, the Stillwatch mode, Claude Code's permission mode, and the time.
 - **Guard checks**, one per call the guard was asked about: the session id, the tool use id, and the time, and nothing from the call itself.
 - **Session modes**: each Stillwatch mode a session ran in, and when it was first seen.
+- **Sandbox results**, one per item you ran, after redaction: the item's path and name, when and how long it ran, the files it read and wrote, the programs it started with their arguments, the servers it contacted with the start of what it sent, the text it added to files, and the start of what it printed.
+  The item's own content is not stored, only its hash.
+  Fake credentials are stored by name, never by value.
 - **Mode history** in `config.json`: each mode you set and when, for as long as sessions are kept.
+
+`stillwatch sandbox run` reads the current files of the items it runs, and your crontab when the session changed it.
+A shell startup file can hold real secrets: it is copied into a private directory for the run, the sandbox has no network to send it to, and what is stored or printed is redacted.
 
 The guard's endpoint stores nothing else.
 The pending call it receives is redacted and given facts in memory to reach a decision, then dropped; it is never written to the spool or the database.
@@ -58,11 +64,12 @@ Redaction can miss unusual secret formats; see [limits](limits.md).
 ## Retention and deletion
 
 Sessions are kept for 30 days by default, set by `retentionDays` in `config.json`.
-Guard checks, decisions, and session modes are deleted with their session, and those for a session whose events never arrived are deleted after the same period.
+Guard checks, decisions, session modes, and sandbox results are deleted with their session.
+Guard checks, decisions, and session modes for a session whose events never arrived are deleted after the same period.
 
 | To delete | Run |
 | --- | --- |
-| One session, with its guard checks and decisions | `stillwatch delete-data --session <id>`, or delete it from the dashboard |
+| One session, with its guard checks, decisions, and sandbox results | `stillwatch delete-data --session <id>`, or delete it from the dashboard |
 | Sessions older than a number of days | `stillwatch delete-data --older-than <days>` |
 | All recorded data | `stillwatch delete-data --all` |
 | Everything, including hooks | `stillwatch uninstall --purge` |

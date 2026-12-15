@@ -86,6 +86,7 @@ claude -p --model haiku --setting-sources local --settings .claude/settings.json
 ## Working on the sandbox
 
 `pnpm test:docker` runs `stillwatch sandbox setup`, every sandbox fixture, and items that attack the sandbox itself.
+It also records every attack scenario as a session and runs `stillwatch sandbox run latest` on it, which must give a high finding or be listed in `NOT_HIGH` with the reason, and does the same for sessions that leave one of every kind of item behind, hostile and ordinary.
 It needs a running Docker and is skipped with a message without one; with `STILLWATCH_REQUIRE_DOCKER` set, as in CI, that is a failure.
 It uses a temporary `STILLWATCH_HOME` in the repository's ignored `tmp/` directory, because Docker's virtual machine on macOS usually cannot see the system's temporary directory.
 

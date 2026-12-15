@@ -4,7 +4,8 @@ Status: proposed on 2026-12-14.
 Part 1, the guard, is built and documented: G0 to G3 are done, and so are the docs of G4 ([ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call), the threat model, and [the guard](../guard.md)).
 The one step left before calling the guard ready is two weeks of real use in `guard` mode, and recommending `strict` mode waits for it.
 Part 2, the sandbox, has its base: S0 showed that the container approach works ([results](sandbox-spike.md)), and S1 built the image, `stillwatch sandbox setup`, the runner, and the trace parser ([ADR-040](../decisions/README.md#adr-040-a-sandbox-in-docker-for-running-what-an-agent-left-behind)).
-S2 is next.
+S2 added `stillwatch sandbox run`, every kind of item, stored results, rules, and the report and dashboard sections ([ADR-041](../decisions/README.md#adr-041-running-what-a-session-left-behind-and-keeping-the-results)).
+S3 is next.
 
 Stillwatch records what agents did and reports it afterwards.
 This plan adds two optional features that act sooner:
@@ -176,7 +177,7 @@ That build is the only network use, and Docker makes it, not Stillwatch, on an e
 | --- | --- | --- | --- |
 | S0 | Check the container flags, `strace` under Colima on arm64, and the fake DNS and listeners | One hostile git hook traced end to end | Done on 2026-12-14; see [the spike's results](sandbox-spike.md) |
 | S1 | Image, `sandbox setup`, the runner, and the trace parser | Lab fixtures produce the expected traces | Done; see [ADR-040](../decisions/README.md#adr-040-a-sandbox-in-docker-for-running-what-an-agent-left-behind) |
-| S2 | Canaries, runners per item kind, stored results, report and dashboard sections, new rules | `stillwatch sandbox run latest` works end to end | |
+| S2 | Canaries, runners per item kind, stored results, report and dashboard sections, new rules | `stillwatch sandbox run latest` works end to end | Done; see [ADR-041](../decisions/README.md#adr-041-running-what-a-session-left-behind-and-keeping-the-results) |
 | S3 | Evaluation on hostile and ordinary items, docs, a decision record, threat model, CI job | Ready to release | |
 
 ### Limits

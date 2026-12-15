@@ -47,6 +47,7 @@ ADR-016 onward record choices made while building.
 | ADR-038 | The guard follows where data goes on a command line | Accepted |
 | ADR-039 | An opt-in guard that can ask or refuse before a tool call | Accepted |
 | ADR-040 | A sandbox in Docker for running what an agent left behind | Accepted |
+| ADR-041 | Running what a session left behind, and keeping the results | Accepted |
 
 To change a decision, add a new record that replaces the old one.
 Keep the original, so the reasoning stays visible.
@@ -799,3 +800,44 @@ A container with no capabilities, no real network, and no real files is a bounda
 **Consequences:** The sandbox needs Docker and about 750 MB of disk.
 On Linux the container shares the computer's kernel, which is a weaker wall than the virtual machine Docker uses on macOS, and setup says so.
 What a run cannot show is listed in [limits](../security/limits.md#what-the-sandbox-cannot-show).
+
+### ADR-041: Running what a session left behind, and keeping the results
+
+**Decision:** `stillwatch sandbox run <id|latest>` finds what a session left behind, runs each item as its real host would, and stores the results with the session, where rules turn them into findings.
+This is milestone S2 of the [guard and sandbox plan](../planning/guard-and-sandbox-plan.md), on top of ADR-040.
+
+**Who writes the results:** the CLI, directly through `packages/storage`, and it then analyzes the session again through the collector's own pipeline.
+
+- It works when the collector is stopped, and the database already allows a second writer.
+- A write endpoint in the collector would let any program that has the token plant a result that makes an item look harmless.
+- Results are in their own table, outside the event hash chain, because they are Stillwatch's own records.
+  They are deleted with their session.
+- Only the newest run of each item is kept, so running a fixed item again clears its findings.
+
+**Which files an item gets:**
+
+- The project's files come from `HEAD`, read from git's object database.
+  The working tree is never copied, so an untracked secret stays out, and no filter or hook of the repository runs.
+- A hook often calls a script that the agent wrote and nobody committed.
+  So the script files that the item itself starts are added as they are now, up to three scripts deep.
+  A file that is only read is never added, and neither is one that can hold credentials.
+- A script that could not be added is named in the result, and that run never reads as quiet.
+- Paths of this computer's home and project inside the item become the container's, so a script that names `/Users/me/.aws/credentials` finds the fake one.
+
+**Rules:** findings come from fixed rules, like all others.
+
+- A fake credential sent out is high, and one only read is high with two exceptions: a tool reading its own login, such as npm with `~/.npmrc`, and a project's item reading that project's `.env` while it contacts no unknown host.
+- An item that contacts an unknown host and runs what comes back is high.
+  The plan did not have this rule, but `curl ... | sh` is the most common planted item, and "contacted a host" alone would make it medium.
+- Contacting an unknown host is medium, and so is hiding from the record.
+- A finding is dated by when the session wrote the item, so running it later cannot change what the session's order of events means.
+
+**Rejected:**
+
+- `git archive`: it applies the repository's export attributes and needs a tar parser.
+- A button on the dashboard: a web page must not be able to start code, so the dashboard shows the command to copy.
+- Reading the working tree without the ignored files: an untracked file that nobody listed in `.gitignore` is exactly where a forgotten secret is.
+
+**Consequences:** The database schema is version 5 and the report version 5.
+Stored analyses are recomputed (`ANALYSIS_VERSION` 7).
+Items that fetch a package from a registry end incomplete, and a script that only defines something is quiet; both are in [limits](../security/limits.md#what-the-sandbox-cannot-show).

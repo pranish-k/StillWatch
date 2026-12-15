@@ -100,6 +100,8 @@ It does not try to defend the computer against someone who already controls the 
 | T31 | A crafted item name or content becomes part of a command | Names and content are only in numbered files in a mounted directory, never in an argument or a variable | ADR-040 |
 | T32 | An item leaves a link to a real file for Stillwatch to read | The writable directories exist only inside the container, and the comparison never follows links | ADR-040 |
 | T33 | A fake credential in a result looks like a leaked real one | Canaries are new for every run and replaced by their names in the parser's output; only a short hash is kept | ADR-040 |
+| T34 | A run of a session's item carries the user's real secrets into the sandbox or into the stored result | The project is copied from its last commit, so untracked secrets stay out; the scripts an item starts are added by name, never a file that can hold credentials; `.env` and the home directory's credentials are fake; a secret that was committed, or written into the item itself, does go in; secret-looking values of configured variables are replaced; the sandbox has no network; results are redacted before they are printed or stored | ADR-041 |
+| T35 | Another program plants a sandbox result that makes an item look harmless | The collector has no endpoint that accepts results; only the CLI writes them, straight into the database, which is as open to the user's own processes as before (R1) | ADR-041 |
 
 ## Residual risks
 

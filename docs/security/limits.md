@@ -85,7 +85,7 @@ It sees less than the rules that run afterwards.
 
 ## What the sandbox cannot show
 
-The sandbox runs a git hook or a script with fake credentials and a pretend network.
+The sandbox runs something a session left behind, such as a git hook, with fake credentials and a pretend network.
 A quiet run means that it did nothing suspicious this time, in there, and not that it is harmless.
 
 - **Code that behaves differently in a sandbox.**
@@ -111,6 +111,18 @@ A quiet run means that it did nothing suspicious this time, in there, and not th
 - **Anything but Linux scripts.**
   The container is Linux with `bash`, `zsh`, Node, npm, Python, git, and curl.
   Compiled programs are refused, and a script that needs macOS or a tool that is missing fails.
+  `fish` startup files, `at` jobs, login items, and editor tasks are not items.
+- **Packages from a registry.**
+  An MCP server or hook that runs `npx <package>` is seen asking the npm registry for it, and then fails, because nothing can be downloaded.
+  What the package does stays unknown, and the run is incomplete.
+- **A script that only defines something.**
+  A startup file that replaces `sudo` with its own function does nothing until someone types `sudo`, so its run is quiet.
+- **Files an item needs but did not get.**
+  An item sees the last commit and the scripts it starts by name, not other uncommitted files and not installed dependencies.
+  A script that could not be given to it, such as one that does not exist, is named in the result.
+- **What the file was during the session.**
+  The sandbox runs the current file.
+  It says when the file changed since the session, and when the session recorded nothing to compare it with.
 - **A hole in the container.**
   The item runs real code on a real kernel, and a flaw in that kernel or in Docker could let it out.
   On macOS it would still be inside Docker's virtual machine; on Linux it would be on your computer.

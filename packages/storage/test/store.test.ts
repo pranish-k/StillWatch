@@ -84,6 +84,7 @@ describe('openStore', () => {
     raw.exec('DROP TABLE guard_decisions');
     raw.exec('DROP TABLE guard_checks');
     raw.exec('DROP TABLE session_modes');
+    raw.exec('DROP TABLE sandbox_runs');
     raw.exec('PRAGMA user_version = 1');
     raw.close();
     // A reader cannot migrate, so it says what is wrong instead of failing on a missing table.
@@ -219,6 +220,7 @@ describe('copyDatabase', () => {
     raw.exec('DROP TABLE guard_decisions');
     raw.exec('DROP TABLE guard_checks');
     raw.exec('DROP TABLE session_modes');
+    raw.exec('DROP TABLE sandbox_runs');
     raw.exec('PRAGMA user_version = 1');
     raw.close();
     const before = readFileSync(path);

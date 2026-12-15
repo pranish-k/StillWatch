@@ -241,10 +241,26 @@ CREATE TABLE guard_checks (
 CREATE INDEX guard_checks_at ON guard_checks(at);
 `;
 
+/**
+ * What the items a session left behind did in the sandbox, the newest run of
+ * each. Deleting the session deletes them.
+ */
+const V5 = `
+CREATE TABLE sandbox_runs (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  item_key TEXT NOT NULL,
+  at REAL NOT NULL,
+  record TEXT NOT NULL,
+  UNIQUE (session_id, item_key)
+) STRICT;
+`;
+
 /** All migrations, in order. Append only. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: V1 },
   { version: 2, sql: V2 },
   { version: 3, sql: V3 },
   { version: 4, sql: V4 },
+  { version: 5, sql: V5 },
 ];

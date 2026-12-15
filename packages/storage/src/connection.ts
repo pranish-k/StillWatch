@@ -152,6 +152,27 @@ export class Connection {
   }
 }
 
+/**
+ * Writes a consistent copy of the database at `source` to `target`, a new
+ * file with mode 0600. The source is read through a read-only connection
+ * and never written, so this is safe on a database a collector is using.
+ * The copy keeps the source's schema version.
+ */
+export function copyDatabase(source: string, target: string): void {
+  if (!existsSync(source)) throw new Error(`storage: database ${source} does not exist`);
+  const { DatabaseSync } = loadSqlite();
+  const db = new DatabaseSync(source, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    // VACUUM INTO needs a missing or empty file; creating it first fixes its mode.
+    writeFileSync(target, '', { mode: FILE_MODE, flag: 'wx' });
+    db.prepare('VACUUM INTO ?').run(target);
+    chmodSync(target, FILE_MODE);
+  } finally {
+    db.close();
+  }
+}
+
 function ensurePrivateFile(path: string): void {
   try {
     writeFileSync(path, '', { mode: FILE_MODE, flag: 'wx' });

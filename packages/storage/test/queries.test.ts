@@ -520,3 +520,35 @@ describe('event pages', () => {
     expect(() => store.listEvents('s1', { cursor: 'x', limit: 4 })).toThrow(InvalidCursorError);
   });
 });
+
+describe('readSessionEvents', () => {
+  it('skips and counts rows that cannot be read, keeping the rest in display order', () => {
+    const store = openTemp();
+    const items = Array.from({ length: 4 }, (_, i) =>
+      item(
+        ev(
+          'notification',
+          { notificationType: null, title: null, message: String(i) },
+          { ts: 1000 + i },
+        ),
+      ),
+    );
+    store.insertEvents(items);
+    const ids = store.getSessionEvents('s1').map((e) => e.id);
+    expect(store.readSessionEvents('s1')).toEqual({
+      events: store.getSessionEvents('s1'),
+      malformed: 0,
+    });
+
+    const db = new (loadSqlite().DatabaseSync)(store.path);
+    db.prepare("UPDATE events SET event = '{not json' WHERE id = ?").run(ids[1] ?? '');
+    db.prepare("UPDATE events SET facts = 'null]' WHERE id = ?").run(ids[2] ?? '');
+    db.close();
+
+    expect(() => store.getSessionEvents('s1')).toThrow();
+    const read = store.readSessionEvents('s1');
+    expect(read.malformed).toBe(2);
+    expect(read.events.map((e) => e.id)).toEqual([ids[0], ids[3]]);
+    expect(store.readSessionEvents('never-seen')).toEqual({ events: [], malformed: 0 });
+  });
+});

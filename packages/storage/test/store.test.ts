@@ -1,7 +1,12 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { DB_SCHEMA_VERSION, installSqliteWarningFilter, openStore } from '../src/index';
+import {
+  copyDatabase,
+  DB_SCHEMA_VERSION,
+  installSqliteWarningFilter,
+  openStore,
+} from '../src/index';
 import { loadSqlite } from '../src/sqlite';
 import { MIGRATIONS } from '../src/migrations';
 import { ev, item, openTemp, tempDir } from './helpers';
@@ -190,5 +195,59 @@ describe('installSqliteWarningFilter', () => {
     } finally {
       Reflect.set(process, 'emitWarning', original);
     }
+  });
+});
+
+describe('copyDatabase', () => {
+  it('copies a database without writing to it, and the copy can be upgraded', () => {
+    const dir = tempDir();
+    const path = join(dir, 'db.sqlite');
+    const writer = openStore({ path });
+    const id = 'copied';
+    writer.insertEvents([
+      item(
+        ev('session.start', { source: null, model: null, sessionTitle: null }, { sessionId: id }),
+      ),
+    ]);
+    writer.close();
+    const raw = rawDb(path);
+    raw.exec('DROP TABLE mcp_servers');
+    raw.exec('PRAGMA user_version = 1');
+    raw.close();
+    const before = readFileSync(path);
+
+    const target = join(dir, 'copy.sqlite');
+    copyDatabase(path, target);
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(mode(target)).toBe(0o600);
+    const copy = openStore({ path: target });
+    expect(copy.counts().events).toBe(1);
+    expect(copy.getPriorContext(id).knownMcpServers).toEqual([]);
+    copy.close();
+  });
+
+  it('fails clearly for a missing source and never replaces an existing target', () => {
+    const dir = tempDir();
+    expect(() => {
+      copyDatabase(join(dir, 'missing.sqlite'), join(dir, 'copy.sqlite'));
+    }).toThrow(/does not exist/);
+    expect(existsSync(join(dir, 'copy.sqlite'))).toBe(false);
+    const path = join(dir, 'db.sqlite');
+    openStore({ path }).close();
+    const target = join(dir, 'taken.sqlite');
+    writeFileSync(target, 'keep');
+    expect(() => {
+      copyDatabase(path, target);
+    }).toThrow();
+    expect(readFileSync(target, 'utf8')).toBe('keep');
+  });
+
+  it('fails for a file that is not a database', () => {
+    const dir = tempDir();
+    const path = join(dir, 'notes.txt');
+    writeFileSync(path, 'not a database, just some text that is long enough to have a header');
+    expect(() => {
+      copyDatabase(path, join(dir, 'copy.sqlite'));
+    }).toThrow();
   });
 });

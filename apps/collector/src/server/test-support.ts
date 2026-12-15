@@ -125,6 +125,7 @@ export function fakeStore(overrides: Partial<Store> = {}): Store {
     listSessions: unexpected('listSessions'),
     getSessionDetail: unexpected('getSessionDetail'),
     getSessionEvents: unexpected('getSessionEvents'),
+    readSessionEvents: unexpected('readSessionEvents'),
     listEvents: unexpected('listEvents'),
     getEvent: unexpected('getEvent'),
     findingIdsByEvent: unexpected('findingIdsByEvent'),

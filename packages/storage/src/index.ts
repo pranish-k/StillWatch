@@ -59,7 +59,7 @@ import type {
   StoredEvent,
 } from '@stillwatch/schema';
 import * as analysis from './analysis';
-import { Connection } from './connection';
+import { Connection, copyDatabase as copyDb } from './connection';
 import * as events from './events';
 import { insertEvents as ingest } from './ingest';
 import * as maintenance from './maintenance';
@@ -146,6 +146,12 @@ export type Store = {
   getSessionDetail(id: string): SessionDetail | null;
   /** All events in display order (`orderTs`, then `seq`). */
   getSessionEvents(sessionId: string): StoredEvent[];
+  /**
+   * All events in display order, skipping rows that cannot be read instead of
+   * throwing, with the number skipped. For readers that must not let one
+   * damaged row hide a whole session.
+   */
+  readSessionEvents(sessionId: string): { events: StoredEvent[]; malformed: number };
   /** Page of events in display order. The cursor is opaque. */
   listEvents(
     sessionId: string,
@@ -213,6 +219,7 @@ export function openStore(options: StoreOptions): Store {
     listSessions: (query) => sessions.listSessions(conn, query),
     getSessionDetail: (id) => sessions.getSessionDetail(conn, id),
     getSessionEvents: (sessionId) => events.getSessionEvents(conn, sessionId),
+    readSessionEvents: (sessionId) => events.readSessionEvents(conn, sessionId),
     listEvents: (sessionId, listOptions) => events.listEvents(conn, sessionId, listOptions),
     getEvent: (id) => events.getEvent(conn, id),
     findingIdsByEvent: (sessionId) => analysis.findingIdsByEvent(conn, sessionId),
@@ -226,6 +233,17 @@ export function openStore(options: StoreOptions): Store {
     verifyChain: (sessionId) => maintenance.verifyChain(conn, sessionId),
     counts: () => maintenance.counts(conn),
   };
+}
+
+/**
+ * Writes a consistent copy of the database at `source` to `target`, which
+ * must not exist; the copy has mode 0600. The source is opened read-only and
+ * never written, even when a collector is using it. The copy keeps the
+ * source's schema version, so open it with `openStore` (not read-only) to
+ * bring an older one up to date.
+ */
+export function copyDatabase(source: string, target: string): void {
+  copyDb(source, target);
 }
 
 /**

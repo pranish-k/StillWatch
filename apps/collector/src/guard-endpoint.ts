@@ -6,7 +6,8 @@
  * The call is normalized, redacted, and given facts exactly as at import.
  * The session so far is the stored events plus any newer ones still in the
  * spool, so the guard sees the agent's last few calls without waiting for
- * analysis. Nothing from the request is stored except the guard's own
+ * analysis. Nothing from the request is stored except that the call was
+ * checked (its session and tool use ids, and the time) and the guard's own
  * redacted decision, and any problem answers "no decision", so a guard fault
  * never stops the agent outside `strict` mode's own failure rule.
  */
@@ -181,6 +182,7 @@ async function answerChecked(
     });
     return NO_DECISION;
   }
+  noteChecked(ctx, adapted.event.sessionId, adapted.event.tool.useId, now);
   const { clean, facts } = redactWithFacts(ctx, adapted.event);
   const call: GuardEvent = { ...clean, facts };
   const history = await sessionSoFar(ctx, stored, call);
@@ -208,6 +210,29 @@ async function answerChecked(
       permissionDecisionReason: reason,
     },
   };
+}
+
+/** Longest session or tool use id kept as a check; real ids are far shorter. */
+const MAX_CHECK_ID = 200;
+
+/**
+ * Notes that the guard was asked about this call, before deciding, so analysis
+ * can tell the calls of guard and strict mode that went ahead unchecked. Only
+ * the ids and the time are kept. A failure is logged and never stops the answer.
+ */
+function noteChecked(
+  ctx: PipelineContext,
+  sessionId: string,
+  toolUseId: string | null,
+  at: number,
+): void {
+  if (toolUseId === null || toolUseId === '' || toolUseId.length > MAX_CHECK_ID) return;
+  if (sessionId === '' || sessionId.length > MAX_CHECK_ID) return;
+  try {
+    ctx.store.addGuardCheck(sessionId, toolUseId, at);
+  } catch (err) {
+    ctx.logger.error('noting a guard check failed', { error: describeError(err) });
+  }
 }
 
 /** Keeps the decision with its session. A failure to store is logged, and the decision still holds. */

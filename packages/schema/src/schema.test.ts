@@ -3,10 +3,13 @@ import {
   baseName,
   canonicalJson,
   canonicalPath,
+  createDefaultConfig,
   displayPath,
   findRedactionMarkers,
   isWithin,
   maxSeverity,
+  MODE_HISTORY_MAX,
+  modeAt,
   newId,
   pathKey,
   randomToken,
@@ -14,8 +17,11 @@ import {
   relativeTo,
   resolvePath,
   riskRank,
+  setConfigMode,
   stillwatchPaths,
   toJsonValue,
+  withModeChange,
+  type ModeChange,
 } from './index';
 
 describe('canonicalJson', () => {
@@ -106,5 +112,55 @@ describe('stillwatchPaths', () => {
     expect(p.db).toBe('/Users/dev/.stillwatch/stillwatch.db');
     expect(p.spoolNew).toBe('/Users/dev/.stillwatch/spool/new');
     expect(p.hookScript).toBe('/Users/dev/.stillwatch/bin/hook.sh');
+  });
+});
+
+describe('mode history', () => {
+  const history: ModeChange[] = [
+    { mode: 'watch', at: 100 },
+    { mode: 'guard', at: 200 },
+    { mode: 'strict', at: 300 },
+  ];
+
+  it('gives the mode in force at a time, or null before the history begins', () => {
+    expect(modeAt(history, 99)).toBeNull();
+    expect(modeAt(history, 100)).toBe('watch');
+    expect(modeAt(history, 250)).toBe('guard');
+    expect(modeAt(history, 300)).toBe('strict');
+    expect(modeAt([], 300)).toBeNull();
+  });
+
+  it('appends only a change of mode', () => {
+    expect(withModeChange(history, 'strict', 400, 0)).toEqual(history);
+    expect(withModeChange(history, 'watch', 400, 0).at(-1)).toEqual({ mode: 'watch', at: 400 });
+  });
+
+  it('drops old changes but keeps the one still in force when kept ones begin', () => {
+    expect(withModeChange(history, 'watch', 400, 250)).toEqual([
+      { mode: 'guard', at: 200 },
+      { mode: 'strict', at: 300 },
+      { mode: 'watch', at: 400 },
+    ]);
+    expect(withModeChange(history, 'strict', 400, 1_000)).toEqual([{ mode: 'strict', at: 300 }]);
+  });
+
+  it('keeps at most MODE_HISTORY_MAX changes', () => {
+    let long: ModeChange[] = [];
+    for (let i = 0; i < MODE_HISTORY_MAX + 10; i += 1) {
+      long = withModeChange(long, i % 2 === 0 ? 'guard' : 'watch', i, 0);
+    }
+    expect(long).toHaveLength(MODE_HISTORY_MAX);
+    expect(long.at(-1)?.at).toBe(MODE_HISTORY_MAX + 9);
+  });
+
+  it('sets a config mode with its history, for as long as sessions are kept', () => {
+    const config = { ...createDefaultConfig(0), retentionDays: 1 };
+    const day = 86_400_000;
+    const later = setConfigMode(setConfigMode(config, 'guard', day), 'watch', 3 * day);
+    expect(later.mode).toBe('watch');
+    expect(later.modeHistory).toEqual([
+      { mode: 'guard', at: day },
+      { mode: 'watch', at: 3 * day },
+    ]);
   });
 });

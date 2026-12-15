@@ -43,6 +43,7 @@ export class FakeStore implements Store {
   failInsert: ((items: InsertEventInput[]) => boolean) | null = null;
   guardDecisions: GuardDecisionRecord[] = [];
   modes: { sessionId: string; mode: StillwatchMode; at: number }[] = [];
+  guardChecks: { sessionId: string; toolUseId: string; at: number }[] = [];
   failGuardWrite = false;
   private seq = 0;
 
@@ -110,6 +111,15 @@ export class FakeStore implements Store {
   addGuardDecision(record: GuardDecisionRecord): void {
     if (this.failGuardWrite) throw new Error('fake guard write failure');
     this.guardDecisions.push(record);
+  }
+  addGuardCheck(sessionId: string, toolUseId: string, at: number): void {
+    if (this.failGuardWrite) throw new Error('fake guard write failure');
+    if (!this.guardChecks.some((c) => c.sessionId === sessionId && c.toolUseId === toolUseId)) {
+      this.guardChecks.push({ sessionId, toolUseId, at });
+    }
+  }
+  getGuardChecks(sessionId: string): string[] {
+    return this.guardChecks.filter((c) => c.sessionId === sessionId).map((c) => c.toolUseId);
   }
   noteSessionModes(sessionIds: readonly string[], mode: StillwatchMode, at: number): void {
     for (const sessionId of sessionIds) {

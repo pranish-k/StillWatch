@@ -88,6 +88,18 @@ async function configMode(): Promise<string> {
   return (JSON.parse(await readFile(paths().config, 'utf8')) as { mode: string }).mode;
 }
 
+/** The modes in config.json's history, oldest first, and whether their times only go forward. */
+async function modeHistory(): Promise<{ modes: string[]; ordered: boolean }> {
+  const config = JSON.parse(await readFile(paths().config, 'utf8')) as {
+    modeHistory: { mode: string; at: number }[];
+  };
+  const times = config.modeHistory.map((c) => c.at);
+  return {
+    modes: config.modeHistory.map((c) => c.mode),
+    ordered: times.every((t, i) => i === 0 || t >= (times[i - 1] ?? 0)),
+  };
+}
+
 async function install(): Promise<void> {
   const result = await run(['install', '--no-start']);
   expect(result.code, result.err).toBe(0);
@@ -147,6 +159,9 @@ describe('stillwatch mode', () => {
     expect(result.out).toMatch(/Settings\s+removed the guard hook/);
     expect(await readFile(paths().settings, 'utf8')).toBe(installed);
     expect(await configMode()).toBe('watch');
+    // Each change is kept with its time, so analysis knows the mode of every call.
+    await run(['mode', 'watch']);
+    expect(await modeHistory()).toEqual({ modes: ['watch', 'guard', 'watch'], ordered: true });
   });
 
   it('refuses an unknown mode and extra arguments', async () => {
@@ -291,5 +306,6 @@ describe('install and uninstall with a mode', () => {
     expect(result.out).toContain('guard hook');
     expect(JSON.parse(await readFile(paths().settings, 'utf8'))).toEqual({ model: 'opus' });
     expect(await configMode()).toBe('watch');
+    expect((await modeHistory()).modes).toEqual(['watch', 'strict', 'watch']);
   });
 });

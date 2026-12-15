@@ -359,6 +359,8 @@ export function makeInput(b: SessionBuilder, over: Partial<AnalysisInput> = {}):
     gaps: [],
     prior: prior(),
     guardDecisions: [],
+    guardChecks: [],
+    modeHistory: [],
     home: HOME,
     status: 'active',
     now: end,

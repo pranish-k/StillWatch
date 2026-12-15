@@ -91,6 +91,7 @@ export function fakeConfig(): StillwatchConfig {
     createdAt: 0,
     install: null,
     mode: 'watch',
+    modeHistory: [{ mode: 'watch', at: 0 }],
   };
 }
 
@@ -119,6 +120,8 @@ export function fakeStore(overrides: Partial<Store> = {}): Store {
     getGaps: unexpected('getGaps'),
     readSessionEventsAfter: unexpected('readSessionEventsAfter'),
     addGuardDecision: unexpected('addGuardDecision'),
+    addGuardCheck: unexpected('addGuardCheck'),
+    getGuardChecks: unexpected('getGuardChecks'),
     noteSessionModes: unexpected('noteSessionModes'),
     getSessionGuard: unexpected('getSessionGuard'),
     saveAnalysis: unexpected('saveAnalysis'),

@@ -76,7 +76,7 @@ export { MAX_EVENT_PAGE } from './events';
 export { MAX_SESSION_PAGE } from './sessions';
 
 /** Current database schema version (PRAGMA user_version). */
-export const DB_SCHEMA_VERSION = 3;
+export const DB_SCHEMA_VERSION = 4;
 
 export type InsertEventInput = {
   /** Already redacted and truncated. */
@@ -133,6 +133,13 @@ export type Store = {
   // Guard
   /** Stores one guard decision (already redacted). Idempotent by id. */
   addGuardDecision(record: GuardDecisionRecord): void;
+  /**
+   * Notes that the guard's endpoint was asked about a call: ids and time only,
+   * nothing from the request. Idempotent.
+   */
+  addGuardCheck(sessionId: string, toolUseId: string, at: number): void;
+  /** The tool use ids the guard's endpoint was asked about in the session. */
+  getGuardChecks(sessionId: string): string[];
   /** Notes that these sessions ran in `mode`; the first time per session and mode is kept. */
   noteSessionModes(sessionIds: readonly string[], mode: StillwatchMode, at: number): void;
   /** The session's modes and guard decisions, each with its outcome worked out from the events. */
@@ -227,6 +234,10 @@ export function openStore(options: StoreOptions): Store {
     addGuardDecision: (record) => {
       guard.addGuardDecision(conn, record);
     },
+    addGuardCheck: (sessionId, toolUseId, at) => {
+      guard.addGuardCheck(conn, sessionId, toolUseId, at);
+    },
+    getGuardChecks: (sessionId) => guard.getGuardChecks(conn, sessionId),
     noteSessionModes: (sessionIds, mode, at) => {
       guard.noteSessionModes(conn, sessionIds, mode, at);
     },

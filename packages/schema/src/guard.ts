@@ -142,6 +142,58 @@ export const GUARD_HOOK_PATH = '/hook/pre-tool-use';
 export const GUARD_HOOK_TIMEOUT_SEC = 2;
 
 /**
+ * The guard hook's matcher: shell, file writes and edits, web fetches, and
+ * every MCP tool. Read-only tools never reach the guard.
+ */
+export const GUARD_TOOL_MATCHER =
+  '^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*)$';
+
+const GUARD_TOOL_PATTERN = new RegExp(GUARD_TOOL_MATCHER);
+
+/** True for a tool Claude Code asks the guard about. */
+export function isGuardedTool(name: string): boolean {
+  return GUARD_TOOL_PATTERN.test(name);
+}
+
+/** A mode set at a time, as `config.json` keeps them. */
+export type ModeChange = { mode: StillwatchMode; at: number };
+
+/** Mode changes kept in `config.json`, newest last. */
+export const MODE_HISTORY_MAX = 200;
+
+/**
+ * The mode in force at `at`: the latest change at or before it, or `null`
+ * when the history does not reach back that far. `history` is oldest first.
+ */
+export function modeAt(history: readonly ModeChange[], at: number): StillwatchMode | null {
+  let found: StillwatchMode | null = null;
+  for (const change of history) {
+    if (change.at > at) break;
+    found = change.mode;
+  }
+  return found;
+}
+
+/**
+ * `history` with `mode` set at `at`, appended only when it changes the mode.
+ * Changes older than `keepAfter` are dropped, except the newest of them, which
+ * still says what mode was in force at `keepAfter`, and at most
+ * `MODE_HISTORY_MAX` are kept.
+ */
+export function withModeChange(
+  history: readonly ModeChange[],
+  mode: StillwatchMode,
+  at: number,
+  keepAfter: number,
+): ModeChange[] {
+  const next = [...history];
+  if (next.at(-1)?.mode !== mode) next.push({ mode, at });
+  const firstKept = next.findIndex((c) => c.at >= keepAfter);
+  const from = firstKept === -1 ? next.length - 1 : Math.max(0, firstKept - 1);
+  return next.slice(Math.max(from, next.length - MODE_HISTORY_MAX));
+}
+
+/**
  * What the settings file holds for the guard hook: `none`, Stillwatch's entry
  * for `guard` or `strict` mode exactly as this version writes it, or
  * `different` when an entry exists but differs (another port or an older shape).

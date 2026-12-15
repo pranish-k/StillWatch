@@ -5,7 +5,7 @@
 import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { StillwatchMode } from '@stillwatch/schema';
+import { setConfigMode, type StillwatchMode } from '@stillwatch/schema';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadOrCreateConfig, saveConfig } from '../src/config';
 import { defaultDeps } from '../src/deps';
@@ -43,9 +43,10 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function setMode(mode: StillwatchMode): Promise<void> {
-  const config = await loadOrCreateConfig(swHome);
-  await saveConfig(swHome, { ...config, mode });
+/** Sets the mode as `stillwatch mode` does, by default a minute ago, before any spooled event. */
+async function setMode(mode: StillwatchMode, at = Date.now() - 60_000): Promise<void> {
+  const config = await loadOrCreateConfig(swHome, at);
+  await saveConfig(swHome, setConfigMode(config, mode, at));
 }
 
 type CallOptions = { session?: string; permissionMode?: string; tool?: string };
@@ -69,8 +70,8 @@ function payload(
 
 const bash = (command: string, options?: CallOptions): string => payload({ command }, options);
 
-/** A capture hook's spool file, as hook.sh writes it. */
-async function spool(hook: string, body: Record<string, unknown>) {
+/** A capture hook's spool file, as hook.sh writes it. Returns its receive time. */
+async function spool(hook: string, body: Record<string, unknown>): Promise<number> {
   counter++;
   // Whole milliseconds a step apart, so the receive order is the spool order.
   const mtimeMs = Math.floor(Date.now() / 1000) * 1000 + counter * 10;
@@ -84,6 +85,28 @@ async function spool(hook: string, body: Record<string, unknown>) {
     mode: 0o600,
   });
   await utimes(path, mtimeMs / 1000, mtimeMs / 1000);
+  return mtimeMs;
+}
+
+/** A Bash call the capture hooks recorded: its tool.pre and its result. Returns the call's time. */
+async function spoolCall(useId: string, command = 'ls', session = 'sess-1'): Promise<number> {
+  const common = {
+    session_id: session,
+    tool_name: 'Bash',
+    tool_input: { command },
+    tool_use_id: useId,
+  };
+  const at = await spool('PreToolUse', common);
+  await spool('PostToolUse', { ...common, tool_response: { stdout: '', stderr: '' } });
+  return at;
+}
+
+/** The capture gap analysis records for calls the guard never checked. */
+async function uncheckedGap(session = 'sess-1'): Promise<string | undefined> {
+  await pipeline.importOnce();
+  await pipeline.analyzeSession(session);
+  return pipeline.store.getGaps(session).find((g) => g.reason.includes("without the guard's check"))
+    ?.reason;
 }
 
 /** A secret read by the session: the Read call and its result. */
@@ -135,7 +158,7 @@ describe('guard endpoint', () => {
     expect(await readdir(join(swHome, 'spool', 'new'))).toEqual([]);
   });
 
-  it('makes no decision for an ordinary command, and stores nothing', async () => {
+  it('makes no decision for an ordinary command, and stores only that it checked it', async () => {
     await setMode('guard');
     expect(await pipeline.answerGuard(bash('ls -la'))).toEqual({});
     expect(
@@ -144,6 +167,19 @@ describe('guard endpoint', () => {
       ),
     ).toEqual({});
     expect(pipeline.store.getSessionGuard('sess-1').decisions).toEqual([]);
+    expect(pipeline.store.getGuardChecks('sess-1')).toEqual([
+      `toolu_${String(counter - 1)}`,
+      `toolu_${String(counter)}`,
+    ]);
+    expect(pipeline.store.counts().events).toBe(0);
+  });
+
+  it('notes no check in watch mode, or for a payload it cannot read', async () => {
+    await setMode('watch');
+    await pipeline.answerGuard(bash('git push --force origin main'));
+    await setMode('guard');
+    await pipeline.answerGuard('{nope');
+    expect(pipeline.store.getGuardChecks('sess-1')).toEqual([]);
   });
 
   it('refuses tampering in strict mode, and in bypassPermissions mode in guard mode', async () => {
@@ -302,6 +338,60 @@ describe('guard endpoint', () => {
     expect(
       decisionOf(await pipeline.answerGuard(bash('git push --force origin main'))),
     ).not.toBeNull();
+  });
+
+  it('records a gap afterwards for calls that went ahead while the collector was not answering', async () => {
+    await setMode('guard');
+    // The collector was down: the capture hooks spooled the calls, and nobody checked them.
+    await spoolCall('toolu_down1');
+    await spoolCall('toolu_down2');
+    // Back up: this call was checked.
+    await pipeline.answerGuard(
+      JSON.stringify({
+        session_id: 'sess-1',
+        cwd: repo,
+        permission_mode: 'default',
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'ls' },
+        tool_use_id: 'toolu_up',
+      }),
+    );
+    await spoolCall('toolu_up');
+    expect(await uncheckedGap()).toBe(
+      "2 tool calls in guard mode went ahead without the guard's check: the collector was not answering, or this session had not loaded the guard's hook.",
+    );
+  });
+
+  it('records no such gap in watch mode, or when every call was checked', async () => {
+    await setMode('watch');
+    await spoolCall('toolu_w1');
+    expect(await uncheckedGap()).toBeUndefined();
+
+    await setMode('guard');
+    for (const id of ['toolu_g1', 'toolu_g2']) {
+      await pipeline.answerGuard(
+        JSON.stringify({
+          session_id: 'sess-2',
+          cwd: repo,
+          permission_mode: 'default',
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Bash',
+          tool_input: { command: 'ls' },
+          tool_use_id: id,
+        }),
+      );
+      await spoolCall(id, 'ls', 'sess-2');
+    }
+    expect(await uncheckedGap('sess-2')).toBeUndefined();
+  });
+
+  it('does not count calls made before the guard was turned on', async () => {
+    await setMode('watch');
+    const before = await spoolCall('toolu_before');
+    await setMode('guard', before + 5);
+    await spoolCall('toolu_after');
+    expect(await uncheckedGap()).toMatch(/^1 tool call in guard mode went ahead/);
   });
 
   it('notes the mode of each session it imports', async () => {

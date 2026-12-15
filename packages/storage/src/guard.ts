@@ -37,6 +37,28 @@ export function addGuardDecision(conn: Connection, record: GuardDecisionRecord):
   );
 }
 
+/** Notes that the guard's endpoint was asked about a call. Idempotent; the first time wins. */
+export function addGuardCheck(
+  conn: Connection,
+  sessionId: string,
+  toolUseId: string,
+  at: number,
+): void {
+  conn.run(
+    'INSERT OR IGNORE INTO guard_checks (session_id, tool_use_id, at) VALUES (?, ?, ?)',
+    sessionId,
+    toolUseId,
+    at,
+  );
+}
+
+/** The tool use ids the guard's endpoint was asked about in the session. */
+export function getGuardChecks(conn: Connection, sessionId: string): string[] {
+  return conn
+    .all('SELECT tool_use_id FROM guard_checks WHERE session_id = ? ORDER BY at', sessionId)
+    .map((r) => text(r, 'tool_use_id'));
+}
+
 /** Notes that these sessions ran in `mode`; the first time per session and mode wins. */
 export function noteSessionModes(
   conn: Connection,

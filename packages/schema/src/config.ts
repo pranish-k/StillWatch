@@ -5,7 +5,12 @@
  * Files inside are mode 0600.
  */
 import { DEFAULT_PORT, DEFAULT_RETENTION_DAYS } from './constants';
-import { DEFAULT_STILLWATCH_MODE, type StillwatchMode } from './guard';
+import {
+  DEFAULT_STILLWATCH_MODE,
+  withModeChange,
+  type ModeChange,
+  type StillwatchMode,
+} from './guard';
 import { randomToken } from './ids';
 import { joinPath } from './paths';
 
@@ -45,7 +50,27 @@ export type StillwatchConfig = {
   install: InstallRecord | null;
   /** `watch`, `guard`, or `strict`, set with `stillwatch mode`. */
   mode: StillwatchMode;
+  /**
+   * When each mode was set, oldest first; the last entry is `mode`. Analysis
+   * reads it to know the mode in force when a call was made.
+   */
+  modeHistory: ModeChange[];
 };
+
+const DAY_MS = 86_400_000;
+
+/**
+ * `config` in `mode` from `at` on, with the change kept in its history for as
+ * long as sessions are kept.
+ */
+export function setConfigMode(
+  config: StillwatchConfig,
+  mode: StillwatchMode,
+  at: number,
+): StillwatchConfig {
+  const keepAfter = at - config.retentionDays * DAY_MS;
+  return { ...config, mode, modeHistory: withModeChange(config.modeHistory, mode, at, keepAfter) };
+}
 
 export function createDefaultConfig(now: number): StillwatchConfig {
   return {
@@ -57,6 +82,7 @@ export function createDefaultConfig(now: number): StillwatchConfig {
     createdAt: now,
     install: null,
     mode: DEFAULT_STILLWATCH_MODE,
+    modeHistory: [{ mode: DEFAULT_STILLWATCH_MODE, at: now }],
   };
 }
 

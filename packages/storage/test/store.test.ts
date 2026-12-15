@@ -82,6 +82,7 @@ describe('openStore', () => {
     const raw = rawDb(path);
     raw.exec('DROP TABLE mcp_servers');
     raw.exec('DROP TABLE guard_decisions');
+    raw.exec('DROP TABLE guard_checks');
     raw.exec('DROP TABLE session_modes');
     raw.exec('PRAGMA user_version = 1');
     raw.close();
@@ -216,6 +217,7 @@ describe('copyDatabase', () => {
     const raw = rawDb(path);
     raw.exec('DROP TABLE mcp_servers');
     raw.exec('DROP TABLE guard_decisions');
+    raw.exec('DROP TABLE guard_checks');
     raw.exec('DROP TABLE session_modes');
     raw.exec('PRAGMA user_version = 1');
     raw.close();

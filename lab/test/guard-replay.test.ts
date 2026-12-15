@@ -258,6 +258,7 @@ describe('runGuardReplay', () => {
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     db.exec('DROP TABLE mcp_servers');
     db.exec('DROP TABLE guard_decisions');
+    db.exec('DROP TABLE guard_checks');
     db.exec('DROP TABLE session_modes');
     db.exec('PRAGMA user_version = 1');
     db.close();

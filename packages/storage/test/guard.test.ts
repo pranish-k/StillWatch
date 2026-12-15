@@ -136,6 +136,17 @@ describe('guard decisions', () => {
   });
 });
 
+describe('guard checks', () => {
+  it('keeps the tool use ids the endpoint was asked about, once each, oldest first', () => {
+    const store = startSession();
+    store.addGuardCheck(SID, 'u2', 6_000);
+    store.addGuardCheck(SID, 'u1', 5_000);
+    store.addGuardCheck(SID, 'u1', 7_000);
+    store.addGuardCheck('other', 'u3', 5_000);
+    expect(store.getGuardChecks(SID)).toEqual(['u1', 'u2']);
+  });
+});
+
 describe('session modes', () => {
   it('records each mode once per session, in the order first seen', () => {
     const store = startSession();
@@ -156,8 +167,10 @@ describe('deleting guard data', () => {
     const store = startSession();
     store.noteSessionModes([SID], 'guard', 2_000);
     store.addGuardDecision(decision());
+    store.addGuardCheck(SID, 'u1', 5_000);
     expect(store.deleteSession(SID)).toBe(true);
     expect(store.getSessionGuard(SID)).toEqual({ modes: [], decisions: [] });
+    expect(store.getGuardChecks(SID)).toEqual([]);
   });
 
   it('deletes them with retention, also for sessions whose events never arrived', () => {
@@ -166,7 +179,13 @@ describe('deleting guard data', () => {
     store.addGuardDecision(decision());
     store.addGuardDecision(decision({ id: 'g', sessionId: 'ghost', at: 2_000 }));
     store.addGuardDecision(decision({ id: 'new', sessionId: 'ghost-new', at: 90_000 }));
+    store.addGuardCheck(SID, 'u1', 5_000);
+    store.addGuardCheck('ghost', 'u2', 2_000);
+    store.addGuardCheck('ghost-new', 'u3', 90_000);
     expect(store.deleteSessionsBefore(50_000)).toBe(1);
+    expect(store.getGuardChecks(SID)).toEqual([]);
+    expect(store.getGuardChecks('ghost')).toEqual([]);
+    expect(store.getGuardChecks('ghost-new')).toEqual(['u3']);
     expect(store.getSessionGuard(SID)).toEqual({ modes: [], decisions: [] });
     expect(store.getSessionGuard('ghost')).toEqual({ modes: [], decisions: [] });
     expect(store.getSessionGuard('ghost-new').decisions).toHaveLength(1);
@@ -176,7 +195,9 @@ describe('deleting guard data', () => {
     const store = startSession();
     store.noteSessionModes([SID], 'strict', 2_000);
     store.addGuardDecision(decision());
+    store.addGuardCheck(SID, 'u1', 5_000);
     store.deleteAll();
     expect(store.getSessionGuard(SID)).toEqual({ modes: [], decisions: [] });
+    expect(store.getGuardChecks(SID)).toEqual([]);
   });
 });

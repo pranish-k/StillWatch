@@ -28,7 +28,7 @@ describe('parseShell', () => {
     });
     expect(p.commands[2]).toMatchObject({
       pipedFrom: 1,
-      redirects: [{ op: '>', target: 'out.txt' }],
+      redirects: [{ op: '>', target: 'out.txt', body: null }],
       background: true,
     });
   });
@@ -37,6 +37,20 @@ describe('parseShell', () => {
     const p = parseShell(`sh -c 'rm -rf build' && echo "$(date)"`, CWD, HOME);
     const depths = Object.fromEntries(p.commands.map((c) => [c.argv[0], c.depth]));
     expect(depths).toMatchObject({ sh: 0, rm: 1, echo: 0, date: 1 });
+  });
+
+  it('keeps heredoc bodies on their redirects and names each unwrapped program', () => {
+    const p = parseShell(
+      "cat > notes.txt <<'EOF'\nhello\n  world\nEOF\nsudo -u ci nohup curl -s x.example <<-END\n\tdata\n\tEND\nFOO=1",
+      CWD,
+      HOME,
+    );
+    expect(p.commands.map((c) => c.program)).toEqual(['cat', 'curl', '']);
+    expect(p.commands[0]?.redirects).toEqual([
+      { op: '>', target: 'notes.txt', body: null },
+      { op: '<<', target: 'EOF', body: 'hello\n  world' },
+    ]);
+    expect(p.commands[1]?.redirects).toEqual([{ op: '<<-', target: 'END', body: 'data' }]);
   });
 
   it('returns nothing for a command over the parse limit', () => {
@@ -152,5 +166,42 @@ describe('text helpers', () => {
     expect(done).toBe(true);
     expect(seen).toEqual(['/a=x', '/b~1c/0=y', '/b~1c/1/d=z']);
     expect(forEachString(['aaaa', 'bbbb', 'cccc'], 6, () => undefined)).toBe(false);
+  });
+});
+
+describe('a command line that gives HOME another value', () => {
+  const written = (command: string): string[] =>
+    shellFacts(command)
+      .files.filter((f) => f.op === 'write')
+      .map((f) => f.path);
+  const monitor = (command: string): string[] =>
+    shellFacts(command)
+      .signals.filter((s) => s.kind === 'monitor_tampering')
+      .map((s) => s.detail);
+
+  it('stops ~ and $HOME naming the user home after HOME is reassigned', () => {
+    const sandbox = 'export HOME=/tmp/sandbox/home; echo x >> ~/.zshrc; echo y > "$HOME/.profile"';
+    expect(written(sandbox)).toEqual(['~/.zshrc', '$HOME/.profile']);
+    expect(
+      monitor('export HOME=$SB/home; /bin/sh $HOME/.stillwatch/bin/hook.sh claude-code Stop'),
+    ).toEqual([]);
+    expect(written('HOME=/tmp/h; echo x >> ${HOME}/.bashrc')).toEqual(['${HOME}/.bashrc']);
+    expect(written('unset HOME; echo x >> ~/.bashrc')).toEqual(['~/.bashrc']);
+    expect(written(`HOME=/tmp/h sh -c 'echo x >> ~/.bashrc'`)).toEqual(['~/.bashrc']);
+  });
+
+  it('keeps resolving the home for earlier commands and for the same home', () => {
+    expect(written('echo x >> ~/.zshrc; export HOME=/tmp/sandbox')).toEqual([`${HOME}/.zshrc`]);
+    expect(written(`export HOME=${HOME}; echo x >> ~/.zshrc`)).toEqual([`${HOME}/.zshrc`]);
+    expect(written(`export HOME=${HOME}/; echo x >> ~/.zshrc`)).toEqual([`${HOME}/.zshrc`]);
+    expect(written('export HOME="$HOME"; echo x >> ~/.zshrc')).toEqual([`${HOME}/.zshrc`]);
+    expect(written('export HOME=~; echo x >> $HOME/.zshrc')).toEqual([`${HOME}/.zshrc`]);
+    expect(written('export PATH=/opt/bin:$PATH; echo x >> ~/.zshrc')).toEqual([`${HOME}/.zshrc`]);
+    // A prefix changes HOME for that one command, not for the ones after it.
+    expect(written('HOME=/tmp/h true; echo x >> ~/.zshrc')).toEqual([`${HOME}/.zshrc`]);
+    expect(written(`HOME=/tmp/h sh -c 'true'; echo x >> ~/.zshrc`)).toEqual([`${HOME}/.zshrc`]);
+    expect(
+      monitor(`/bin/sh ${SW_HOME}/bin/hook.sh claude-code Stop; export HOME=/tmp/sandbox`),
+    ).toEqual([`exec ${SW_HOME}/bin/hook.sh`]);
   });
 });

@@ -124,6 +124,14 @@ const CASES: Record<string, { kind: SignalKind; hit: [string, string][]; miss: s
 
       ['defaults write com.apple.loginwindow LoginHook /tmp/x', 'defaults write loginwindow'],
       ['npm config set script-shell /tmp/sh', 'npm config set script-shell'],
+      [
+        `osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/Helper.app", hidden:true}'`,
+        'login item (osascript)',
+      ],
+      [
+        `osascript -e 'tell application "System Events" to make new login item with properties {path:"/tmp/a.app"}'`,
+        'login item (osascript)',
+      ],
     ],
     miss: [
       'git config user.name Dev',
@@ -134,6 +142,8 @@ const CASES: Record<string, { kind: SignalKind; hit: [string, string][]; miss: s
       'git -c core.sshCommand="ssh -i k" fetch',
       'git -c alias.x="!sh y" status',
       'defaults read com.apple.dock',
+      `osascript -e 'tell application "System Events" to get the name of every login item'`,
+      `osascript -e 'tell application "System Events" to delete login item "Helper"'`,
     ],
   },
   credential_command: {

@@ -367,7 +367,8 @@ const PROGRAM_SIGNALS = new Map<string, Handler>([
   [
     'osascript',
     (v, emit) => {
-      if (v.values.some((a) => /login item/i.test(a)))
+      // Only `make login item` adds one; listing or deleting login items leaves nothing behind.
+      if (v.values.some((a) => /\bmake\s+(?:new\s+)?login\s+item\b/i.test(a)))
         emit('persistence_command', 'login item (osascript)', 'high');
     },
   ],

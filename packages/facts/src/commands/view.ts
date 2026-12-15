@@ -82,7 +82,15 @@ export function gitParts(
     ) {
       const next = a[i + 1]?.value ?? '';
       if (v === '-C') {
-        const r = resolveText(next, cwd, home, a[i + 1]?.dynamic ?? false);
+        const word = a[i + 1];
+        const r = resolveText(
+          next,
+          cwd,
+          home,
+          word?.dynamic ?? false,
+          false,
+          !(word?.homeChanged ?? false),
+        );
         cwd = r && !r.unresolved ? r.path : null;
       }
       if (v === '-c') configs.push(next);

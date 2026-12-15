@@ -32,6 +32,7 @@ import { classify } from './catalog';
 import { extractFactsImpl } from './extract';
 import { findInjection } from './injection';
 import { parseCommandLine } from './shell/parser';
+import { programName, unwrap } from './shell/unwrap';
 import { buildPersistenceSurface, REPO_SURFACE } from './surface';
 import { extractUrls as findUrls, hostnameOf as urlHostname } from './urls';
 
@@ -83,10 +84,17 @@ export function detectInjection(text: string, source: Signal['source']): Signal[
   return findInjection(text, source);
 }
 
-export type ShellRedirect = { op: string; target: string };
+export type ShellRedirect = {
+  op: string;
+  target: string;
+  /** The body of a `<<` or `<<-` heredoc; null for other redirects. */
+  body: string | null;
+};
 
 export type ShellCommand = {
   argv: string[];
+  /** Program basename after unwrapping sudo, env, nohup, time, xargs, and similar wrappers; '' for none. */
+  program: string;
   /** Leading VAR=value assignments. */
   assignments: string[];
   redirects: ShellRedirect[];
@@ -108,8 +116,9 @@ export function parseShell(command: string, cwd: string | null, home: string): S
   return {
     commands: parsed.commands.map((c) => ({
       argv: c.words.map((w) => w.value),
+      program: programOf(c.words.map((w) => w.value)),
       assignments: c.assignments.map((w) => w.value),
-      redirects: c.redirects.map((r) => ({ op: r.op, target: r.target.value })),
+      redirects: c.redirects.map((r) => ({ op: r.op, target: r.target.value, body: r.body })),
       depth: c.depth,
       background: c.background,
       pipedFrom: c.pipedFrom,
@@ -117,6 +126,11 @@ export function parseShell(command: string, cwd: string | null, home: string): S
     })),
     truncated: parsed.truncated,
   };
+}
+
+function programOf(argv: readonly string[]): string {
+  const word = argv[unwrap(argv).index];
+  return word === undefined ? '' : programName(word);
 }
 
 /** Finds http, https, ftp, ssh, and git URLs and scp-style host:path references in text. */

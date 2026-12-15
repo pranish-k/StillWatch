@@ -8,7 +8,7 @@
 import { LIMITS } from '@stillwatch/schema';
 import { capText } from '../text';
 import { Lexer, MAX_SHELL_DEPTH, type Shared } from './lexer';
-import { resolveWord } from './resolve';
+import { isHomeForm, resolveWord } from './resolve';
 import type { ParsedCommand, ParseResult, Redirect, Word } from './types';
 import { programName, unwrap } from './unwrap';
 
@@ -65,7 +65,7 @@ function isEmpty(b: Builder): boolean {
 /** Parses a full command line. */
 export function parseCommandLine(src: string, cwd: string | null, home: string): ParseResult {
   if (src.length > LIMITS.maxCommandParseLength) return { commands: [], truncated: true };
-  const shared: Shared = { out: [], truncated: false, home };
+  const shared: Shared = { out: [], truncated: false, home, homeChanged: false };
   parseString(src, shared, 0, cwd);
   return { commands: shared.out, truncated: shared.truncated };
 }
@@ -246,12 +246,13 @@ class ListParser {
     const blocked = c === '' || c === '\n' || ';&|()'.includes(c);
     if (blocked || ((c === '<' || c === '>') && lx.at(1) !== '(')) return;
     const target = lx.readWord(this.depth, this.cwd);
+    const redirect: Redirect = { op: fd + op, target, body: null };
     if (op === '<<' || op === '<<-') {
-      lx.heredocs.push({ delim: target.value, stripTabs: op === '<<-' });
+      lx.heredocs.push({ delim: target.value, stripTabs: op === '<<-', redirect });
     }
     if (this.inPattern || this.cmd.header) return;
     this.touch(start);
-    this.cmd.redirects.push({ op: fd + op, target });
+    this.cmd.redirects.push(redirect);
   }
 
   private touch(start: number): void {
@@ -342,6 +343,7 @@ class ListParser {
       this.lastIndex = shared.out.length - 1;
     }
     this.afterCommand(parsed);
+    if (setsHome(parsed, shared.home)) shared.homeChanged = true;
   }
 
   /** Tracks cd and parses sh -c and eval strings. */
@@ -358,7 +360,15 @@ class ListParser {
     if (this.lx.shared.out.length >= MAX_SHELL_COMMANDS) return;
     if (SHELLS.has(program)) {
       const script = commandString(args);
-      if (script?.subst.length === 0) this.parseInner(script.value, parsed.cwd);
+      if (script?.subst.length === 0) {
+        // `HOME=/tmp/x sh -c '...'` changes HOME for the inner script only.
+        const shared = this.lx.shared;
+        const before = shared.homeChanged;
+        if (parsed.assignments.some((w) => assignsOtherHome(w.value, shared.home)))
+          shared.homeChanged = true;
+        this.parseInner(script.value, parsed.cwd);
+        shared.homeChanged = before;
+      }
     } else if (program === 'eval' && args.length > 0) {
       if (args.every((w) => w.subst.length === 0)) {
         this.parseInner(args.map((w) => w.value).join(' '), parsed.cwd);
@@ -427,4 +437,27 @@ export function commandString(args: readonly Word[]): Word | null {
     return cFlag ? a : null;
   }
   return null;
+}
+
+/** Builtins that assign the variables named in their arguments. */
+const DECLARE = new Set(['export', 'declare', 'typeset', 'readonly', 'local']);
+
+/**
+ * True when a command gives HOME, for the rest of the line, a value other
+ * than the user's home: `HOME=x`, `export HOME=x`, and the like, or
+ * `unset HOME`. A prefix (`HOME=x cmd`) changes HOME for `cmd` only.
+ */
+function setsHome(parsed: ParsedCommand, home: string): boolean {
+  const words = parsed.words.map((w) => w.value);
+  if (words.length === 0) return parsed.assignments.some((w) => assignsOtherHome(w.value, home));
+  const [program = '', ...args] = words;
+  if (DECLARE.has(program)) return args.some((a) => assignsOtherHome(a, home));
+  return program === 'unset' && args.includes('HOME');
+}
+
+/** True for `HOME=<value>` where the value is not the user's home itself. */
+function assignsOtherHome(assignment: string, home: string): boolean {
+  if (!assignment.startsWith('HOME=')) return false;
+  const value = assignment.slice('HOME='.length).replace(/\/+$/, '');
+  return !isHomeForm(value) && value !== home.replace(/\/+$/, '');
 }

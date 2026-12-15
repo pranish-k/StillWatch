@@ -22,6 +22,7 @@
 - [Project guideline](planning/project-guideline.md): Phase 1 scope, stages, working rules, and quality gates.
 - [Phase 1 task plan](planning/phase-1-task-plan.md): task-level work for each stage.
 - [Guard and sandbox plan](planning/guard-and-sandbox-plan.md): the guard, built and waiting on two weeks of real use, and a proposed sandbox for what agents leave behind.
+- [Sandbox spike](planning/sandbox-spike.md): what milestone S0 tried, the container flags and `strace` setting that work, and what to build next.
 
 ## Research
 

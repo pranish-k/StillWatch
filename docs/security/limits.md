@@ -83,6 +83,38 @@ It sees less than the rules that run afterwards.
   The endpoint takes no token, so any local program can send it a call, and the guard keeps its check and decision about that call with the session the request names.
   A planted refusal of a call that ran is shown as "it ran anyway", and a planted check can hide one unchecked call.
 
+## What the sandbox cannot show
+
+The sandbox runs a git hook or a script with fake credentials and a pretend network.
+A quiet run means that it did nothing suspicious this time, in there, and not that it is harmless.
+
+- **Code that behaves differently in a sandbox.**
+  A script can notice the container, wait longer than 30 seconds, act only on a certain date, or look for files that are not there.
+  A run that reaches the time limit is reported as incomplete.
+- **What comes after a real answer.**
+  The stand-in servers answer every request with an empty script.
+  A hook that downloads a program is seen contacting its server, but what that program would do is not.
+- **The content of encrypted requests.**
+  Only the server's name is seen in an HTTPS request.
+  A fake credential sent that way shows as read, and as sent only when it is also on a command line.
+- **Credentials that were transformed.**
+  Fake credentials are found as they are and in base64, hex, percent-encoding, and changed letter case, also when cut into host name labels.
+  They are not found after compression, encryption, reversal, or base32, or when split over several requests.
+- **Uncommon ports.**
+  About 40 common ports have a stand-in server.
+  On any other port the attempt is recorded, but the connection is refused and nothing is sent.
+- **Tests that need a common port.**
+  The stand-in servers already use ports such as 3000 and 8080, so a script that starts its own server there fails in the sandbox.
+- **Deliberate hiding.**
+  A program can hide the file names and addresses it uses from the trace.
+  The stand-in servers still record its connections, and the hiding itself is a warning.
+- **Anything but Linux scripts.**
+  The container is Linux with `bash`, `zsh`, Node, npm, Python, git, and curl.
+  Compiled programs are refused, and a script that needs macOS or a tool that is missing fails.
+- **A hole in the container.**
+  The item runs real code on a real kernel, and a flaw in that kernel or in Docker could let it out.
+  On macOS it would still be inside Docker's virtual machine; on Linux it would be on your computer.
+
 ## What an agent can do to Stillwatch
 
 An agent runs with your user permissions, so it can edit or delete Stillwatch's data, its hook script, and your hook settings.

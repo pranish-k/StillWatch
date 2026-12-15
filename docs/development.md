@@ -19,6 +19,8 @@ Read [the architecture document](architecture.md) first, then the working rules 
 | `packages/rules` | Detection rules and session analysis |
 | `packages/reports` | Report model, summaries, Markdown |
 | `packages/mcp-server` | The MCP server behind `stillwatch mcp` |
+| `packages/sandbox` | The sandbox's run plan, fake credentials, and trace parser |
+| `apps/sandbox` | The sandbox image: Dockerfile and supervisor |
 | `lab` | Attack lab scenarios and fixtures |
 
 ## Setup
@@ -37,6 +39,7 @@ pnpm check
 | `pnpm check` | Format check, lint, typecheck, and tests; must pass before every commit |
 | `pnpm test` | All tests: the parallel suite, then the performance budgets alone |
 | `pnpm test:perf` | Only the performance budget tests |
+| `pnpm test:docker` | Builds the CLI and tests the sandbox in real containers; not part of `pnpm check` |
 | `pnpm vitest run packages/<name>` | One package's tests |
 | `pnpm lint` | ESLint with strict type-checked rules |
 | `pnpm typecheck` | TypeScript in every package |
@@ -79,6 +82,37 @@ claude -p --model haiku --setting-sources local --settings .claude/settings.json
 - Pick a free port other than 7391, so the sandbox collector never meets a real one.
 - `--setting-sources local --settings <file>` gives Claude Code only the sandbox's hooks.
 - `node "$CLI" report latest` and `node "$CLI" open --no-browser` show the decisions; `node "$CLI" stop` ends the collector.
+
+## Working on the sandbox
+
+`pnpm test:docker` runs `stillwatch sandbox setup`, every sandbox fixture, and items that attack the sandbox itself.
+It needs a running Docker and is skipped with a message without one; with `STILLWATCH_REQUIRE_DOCKER` set, as in CI, that is a failure.
+It uses a temporary `STILLWATCH_HOME` in the repository's ignored `tmp/` directory, because Docker's virtual machine on macOS usually cannot see the system's temporary directory.
+
+To see what one file does, run it with the developer command `sandbox try`, which is not in the help:
+
+```sh
+export STILLWATCH_HOME="$PWD/tmp/sandbox-home"
+pnpm build
+node apps/cli/dist/stillwatch.mjs sandbox setup
+node apps/cli/dist/stillwatch.mjs sandbox try some-script.sh
+node apps/cli/dist/stillwatch.mjs sandbox try some-hook --hook pre-push --json
+```
+
+- A file is run as `scripts/<name>` in an empty project, or with `--hook <name>` as that git hook, with the arguments and input git would give it.
+- The exit code is 0 for a complete run and 1 for an incomplete one, whatever the file did.
+- Fixtures are in `lab/src/sandbox`: the hooks and scripts that the attack scenarios plant, two more hostile ones, and ordinary ones.
+  A new scenario that plants a hook or a script must become a fixture, or be listed in `NOT_FIXTURES` with the reason; a test checks this.
+- Never run a fixture outside the sandbox.
+
+The parser's tests replay recorded runs in `packages/sandbox/test/recordings`, with placeholders where the fake credentials were.
+Record them again after changing the supervisor, its `strace` options, or the version of `strace` in the image:
+
+```sh
+STILLWATCH_RECORD_TRACES=1 pnpm test:docker record-traces
+```
+
+To update the image, change the digests and the snapshot date in `apps/sandbox/Dockerfile` together, then run `pnpm test:docker`.
 
 ## Testing rules
 
@@ -125,7 +159,7 @@ The npm package is `apps/cli`, published as `stillwatch` ([ADR-031](decisions/RE
 1. Set the version in `apps/cli/package.json`, then run `pnpm check`.
    For the next alpha, run `npm version prerelease --preid alpha --no-git-tag-version --workspaces-update=false` in `apps/cli`.
 2. Run `pnpm pack:cli`, which builds everything and writes `stillwatch-<version>.tgz` at the repository root.
-   Packing fails if the build is missing the CLI bundle, the dashboard, or `THIRD_PARTY_NOTICES.md`.
+   Packing fails if the build is missing the CLI bundle, the dashboard, the sandbox image's files, or `THIRD_PARTY_NOTICES.md`.
 3. Test the tarball in a sandbox with a temporary `HOME`, npm prefix, and npm cache, and a free `port` in the sandbox `config.json`: `npx <tarball> install`, delete the npm cache, and check that a hook event still starts the collector.
 4. Merge the new version to `main`.
 
@@ -155,5 +189,6 @@ Review every new development dependency before adding it.
 
 CI runs on every push to `main` and every pull request, on Ubuntu and macOS with Node 22, 24, and 26.
 It runs the format check and lint once, then typecheck, tests, the build, and a smoke test of the bundled CLI.
-On `main` it also publishes new versions; see [Publishing](#publishing).
+A separate job on Ubuntu tests the sandbox in Docker; publishing does not wait for it.
+On `main` CI also publishes new versions; see [Publishing](#publishing).
 Actions are pinned to commit hashes.

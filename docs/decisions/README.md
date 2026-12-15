@@ -46,6 +46,7 @@ ADR-016 onward record choices made while building.
 | ADR-037 | A new version on main publishes itself | Accepted |
 | ADR-038 | The guard follows where data goes on a command line | Accepted |
 | ADR-039 | An opt-in guard that can ask or refuse before a tool call | Accepted |
+| ADR-040 | A sandbox in Docker for running what an agent left behind | Accepted |
 
 To change a decision, add a new record that replaces the old one.
 Keep the original, so the reasoning stays visible.
@@ -741,3 +742,60 @@ It covers Claude Code only.
 | Lower-level monitoring | After hook limits are measured |
 | Desktop app | After repeat usage is proven |
 | Team sync | When teams ask to pay |
+
+### ADR-040: A sandbox in Docker for running what an agent left behind
+
+**Decision:** Stillwatch can run a git hook or a script in a locked-down Docker container with fake credentials and a pretend network, and record what it does.
+This is milestone S1 of the [guard and sandbox plan](../planning/guard-and-sandbox-plan.md): `stillwatch sandbox setup`, the runner, and the trace parser.
+Choosing items from a session, stored results, reports, and rules come with S2.
+
+Where the code lives:
+
+- `packages/sandbox` is pure: the plan of a run, the fake credentials (canaries), and the parser that turns a container's output into a result.
+- `apps/sandbox` is the supervisor, the program that is PID 1 inside the container, bundled into one file.
+- `apps/cli` runs Docker, because a run is something a user asks for; the collector is a background service and should not start containers.
+
+How a run works:
+
+- **Docker only.**
+  Without a working Docker, setup and runs refuse and say what to install.
+  There is no weaker fallback.
+- **The image** is built on the user's computer from a Dockerfile in the npm package.
+  Its bases are pinned by digest and its packages come from a dated Debian snapshot.
+  Its tag is a hash of the files it is built from, so a changed file always means a new image.
+- **Two containers.**
+  One holds an empty network in which every address leads back to it, and never runs the item.
+  The other joins that network and runs the item with no capabilities, a read-only root, and limits on processes, memory, disk, and time.
+- **Nothing of the item is in a command line.**
+  Its content and its name are only in numbered files in a private run directory, mounted read-only and deleted afterwards.
+- **Canaries** are new for every run, and only their names are ever in a result.
+- **A run is complete only when that is proven:** the report has an end, no limit was reached, and `strace` saw every process it knew of end.
+  Anything else is `incomplete` with a reason, and never counts as quiet.
+
+This differs from the [spike's recommendations](../planning/sandbox-spike.md#recommendations-for-s1) in these places:
+
+| Spike | Now | Why |
+| --- | --- | --- |
+| `strace -qq` | `strace -q` | `-q` keeps the line that says each process ended, which is the proof that nothing ran unwatched after `strace` was killed. |
+| A named pipe in `/run` for the trace | `strace`'s own standard error, with another one for the item | The item has no path to open, and one writable directory is gone. |
+| The Mac user's id | A fixed user, id 64001 | The image needs a user entry, and on Linux the item must not share an id with a real user. |
+| At most 128 processes | At most 256 | Node and npm start many threads, and an ordinary `npm test` hook must not reach the limit. |
+| `--ulimit fsize` | No such limit | The size of each `tmpfs` caps the disk space already. |
+
+The supervisor's Node also runs with `--disable-sigusr1`.
+Otherwise the item could send that signal to PID 1 and open Node's debugger, which would give it control of the record.
+
+**Why:** Rules can say that a hook is new or suspicious, but not what it does.
+Running it with fake credentials answers that without risking the real ones.
+A container with no capabilities, no real network, and no real files is a boundary users can check, and Docker is the one engine that exists on both macOS and Linux.
+
+**Rejected:**
+
+- macOS `sandbox-exec`: it is deprecated, does not exist on Linux, and cannot make a script believe it reached its server.
+- Publishing a ready-made image: users would have to trust a registry and a second release process, and the build takes about a minute.
+- Intercepting TLS: it needs a certificate trusted inside the container, and is left for later.
+  Until then only the server name of an HTTPS request is seen.
+
+**Consequences:** The sandbox needs Docker and about 750 MB of disk.
+On Linux the container shares the computer's kernel, which is a weaker wall than the virtual machine Docker uses on macOS, and setup says so.
+What a run cannot show is listed in [limits](../security/limits.md#what-the-sandbox-cannot-show).

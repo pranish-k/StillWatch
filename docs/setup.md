@@ -129,7 +129,28 @@ The dashboard shows all session data as plain text, so a hostile file name or co
 | `stillwatch start`, `stillwatch stop` | Starts or stops the background collector |
 | `stillwatch verify [--session <id>]` | Checks the event hash chains for edits |
 | `stillwatch delete-data (--session <id> \| --older-than <days> \| --all) [--yes]` | Deletes recorded data |
+| `stillwatch sandbox setup` | Builds the sandbox image and checks that it works; see [below](#set-up-the-sandbox) |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab in temporary directories and prints a scorecard |
+
+## Set up the sandbox
+
+The sandbox is a locked-down container with fake credentials and a pretend network, for running something an agent left behind.
+In this version you can set it up; running items from your sessions comes next.
+
+It needs Docker: Docker Desktop or Colima on macOS, or Docker Engine on Linux.
+
+```sh
+stillwatch sandbox setup
+```
+
+The first run downloads about 200 MB, takes about a minute, and uses about 750 MB of disk.
+It ends by running a harmless script that behaves like a thief, and says whether the sandbox caught all of it.
+Run it again after updating Stillwatch; it builds the image only when it changed, and removes the older one.
+
+If setup says that Docker cannot see a folder, share your home directory with Docker's virtual machine.
+
+To remove the image, run `docker image ls stillwatch-sandbox`, then `docker image rm` with the name and tag it shows.
+`stillwatch uninstall` does not remove it.
 
 ## Uninstall
 

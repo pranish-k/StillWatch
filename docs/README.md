@@ -11,7 +11,7 @@
 ## How it is built
 
 - [Architecture](architecture.md): the pipeline, packages, capture, storage, analysis, and security invariants.
-- [Architecture decisions](decisions/README.md): every technical choice, ADR-001 to ADR-039.
+- [Architecture decisions](decisions/README.md): every technical choice, ADR-001 to ADR-040.
 - [Threat model](security/threat-model.md): assets, actors, trust boundaries, threats, and residual risks, the guard's included.
 - [Development](development.md): layout, commands, testing rules, adding rules and adapters, and releases.
 
@@ -21,8 +21,8 @@
 - [Detailed spec](planning/detailed-spec.md): requirements, system design, hook events, rules, and reports.
 - [Project guideline](planning/project-guideline.md): Phase 1 scope, stages, working rules, and quality gates.
 - [Phase 1 task plan](planning/phase-1-task-plan.md): task-level work for each stage.
-- [Guard and sandbox plan](planning/guard-and-sandbox-plan.md): the guard, built and waiting on two weeks of real use, and a proposed sandbox for what agents leave behind.
-- [Sandbox spike](planning/sandbox-spike.md): what milestone S0 tried, the container flags and `strace` setting that work, and what to build next.
+- [Guard and sandbox plan](planning/guard-and-sandbox-plan.md): the guard, built and waiting on two weeks of real use, and the sandbox for what agents leave behind, whose image, runner, and trace parser are built.
+- [Sandbox spike](planning/sandbox-spike.md): what milestone S0 tried, the container flags and `strace` setting that work, and what it recommended.
 
 ## Research
 

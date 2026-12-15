@@ -124,6 +124,14 @@ export function fakeDeps(
         close: () => Promise.resolve(),
         store: {
           getSession: (id) => (sessionIds().has(id) ? ({ id } as unknown as SessionRecord) : null),
+          readSessionEvents: () => ({ events: [], malformed: 0 }),
+          getSnapshot: () => null,
+          getPriorContext: () => ({
+            knownDomains: [],
+            knownMcpServers: [],
+            noteWriters: {},
+            overlapping: [],
+          }),
           getSessionDetail: (id) => {
             if (!sessionIds().has(id)) return null;
             const list: Finding[] = findings(id, run).map((f) => ({

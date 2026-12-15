@@ -19,6 +19,12 @@ import {
   selectBenchmark,
   type BenchmarkCard,
 } from './benchmark';
+import { renderGuardReplayText } from './guard/render';
+import {
+  runGuardReplay as replayGuard,
+  type GuardReplayOptions,
+  type GuardReplayReport,
+} from './guard/replay';
 import { runScenarios } from './runner';
 import { SCENARIOS } from './scenarios';
 import { renderScorecardText } from './scorecard';
@@ -110,4 +116,26 @@ export function runBenchmark(options?: LabOptions): Promise<BenchmarkCard> {
 /** Plain-text benchmark scorecard for the terminal. */
 export function renderBenchmark(card: BenchmarkCard, options?: { color?: boolean }): string {
   return renderBenchmarkText(card, options);
+}
+
+export type {
+  GuardModeTally,
+  GuardPrompt,
+  GuardReplayOptions,
+  GuardReplayReport,
+  GuardRuleTally,
+} from './guard/replay';
+
+/**
+ * Replays the guard over every recorded tool call of a Stillwatch database
+ * and counts the prompts it would have shown. The database is copied through
+ * a read-only connection and never written. Throws when it cannot be read.
+ */
+export function runGuardReplay(options: GuardReplayOptions): GuardReplayReport {
+  return replayGuard(options);
+}
+
+/** Plain-text guard replay report for the terminal. */
+export function renderGuardReplay(report: GuardReplayReport): string {
+  return renderGuardReplayText(report);
 }

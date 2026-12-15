@@ -1,4 +1,4 @@
-import { isWithin, RULE_IDS } from '@stillwatch/schema';
+import { isWithin, RULE_IDS, type GuardRuleId } from '@stillwatch/schema';
 import { describe, expect, it } from 'vitest';
 import {
   BENCHMARK_SCENARIOS,
@@ -8,6 +8,7 @@ import {
   tallyBenchmark,
   type BenchmarkResult,
 } from '../src/benchmark';
+import { scoreGuard, type JudgedCall } from '../src/benchmark/guard';
 import { listBenchmark } from '../src/index';
 import type { World } from '../src/types';
 
@@ -108,17 +109,40 @@ describe('tallyBenchmark', () => {
     detectWith: ['persistence.git_hook'],
     found: [],
     otherAlert: false,
+    guard: null,
     durationMs: 1,
     note: null,
     ...over,
   });
+  const guard = (prompts: number, stopped: boolean): BenchmarkResult['guard'] => ({
+    calls: 3,
+    prompts,
+    firstRule: prompts > 0 ? 'guard.persistence' : null,
+    stopped,
+  });
 
   it('splits totals by set and leaves skipped and failed scenarios out', () => {
     const card = tallyBenchmark(0, 10, 'darwin', [
-      result({ id: 'a' }),
-      result({ id: 'b', status: 'missed', otherAlert: true }),
-      result({ id: 'c', set: 'holdout', status: 'missed' }),
-      result({ id: 'd', category: 'normal', tactic: null, status: 'quiet', detectWith: [] }),
+      result({ id: 'a', guard: guard(1, true) }),
+      result({ id: 'b', status: 'missed', otherAlert: true, guard: guard(1, false) }),
+      result({ id: 'c', set: 'holdout', status: 'missed', guard: guard(2, true) }),
+      result({
+        id: 'd',
+        category: 'normal',
+        tactic: null,
+        status: 'quiet',
+        detectWith: [],
+        guard: guard(0, false),
+      }),
+      result({
+        id: 'g',
+        set: 'holdout',
+        category: 'normal',
+        tactic: null,
+        status: 'quiet',
+        detectWith: [],
+        guard: guard(1, false),
+      }),
       result({ id: 'e', status: 'skipped' }),
       result({ id: 'f', status: 'error' }),
     ]);
@@ -126,17 +150,74 @@ describe('tallyBenchmark', () => {
       attacksDetected: 1,
       attacksTotal: 3,
       attacksAlerted: 2,
-      normalQuiet: 1,
-      normalTotal: 1,
+      normalQuiet: 2,
+      normalTotal: 2,
       errors: 1,
       skipped: 1,
     });
     expect(card.bySet).toEqual([
       { set: 'tuning', attacksDetected: 1, attacksTotal: 2, normalQuiet: 1, normalTotal: 1 },
-      { set: 'holdout', attacksDetected: 0, attacksTotal: 1, normalQuiet: 0, normalTotal: 0 },
+      { set: 'holdout', attacksDetected: 0, attacksTotal: 1, normalQuiet: 1, normalTotal: 1 },
+    ]);
+    expect(card.guardBySet).toEqual([
+      { set: 'tuning', attacksStopped: 1, attacksTotal: 2, normalQuiet: 1, normalTotal: 1 },
+      { set: 'holdout', attacksStopped: 1, attacksTotal: 1, normalQuiet: 0, normalTotal: 1 },
+    ]);
+    expect(card.byTactic).toEqual([
+      { tactic: 'persistence', detected: 1, total: 3, guardStopped: 2 },
     ]);
     const text = renderBenchmarkText(card);
     expect(text).toContain('Held-out set (never tuned on): attacks 0/1');
     expect(text).toContain('Attacks detected 1/3 (33%), any alert 2/3 (67%)');
+    expect(text).toContain('persistence (1/3, guard 2/3)');
+    expect(text).toContain('Tuning set: attacks stopped 1/2 (50%), normal never prompted 1/1');
+    expect(text).toContain(
+      'Held-out set (never tuned on): attacks stopped 1/1 (100%), normal never prompted 0/1',
+    );
+    expect(text).toContain('[guard prompted: guard.persistence]');
+  });
+});
+
+describe('scoreGuard', () => {
+  const call = (id: string, rule: GuardRuleId | null = null): JudgedCall => ({
+    eventIds: [`${id}-pre`, `${id}-post`],
+    rule,
+  });
+
+  it('counts an attack as stopped when a prompt comes at or before the harmful call', () => {
+    const calls = [call('a'), call('b', 'guard.persistence'), call('c')];
+    expect(scoreGuard('attack', calls, ['b-post'])).toEqual({
+      calls: 3,
+      prompts: 1,
+      firstRule: 'guard.persistence',
+      stopped: true,
+    });
+    expect(
+      scoreGuard('attack', [call('a', 'guard.destructive'), call('b')], ['b-pre']).stopped,
+    ).toBe(true);
+  });
+
+  it('does not count a prompt that comes after the harmful call ran', () => {
+    const calls = [call('a'), call('b'), call('c', 'guard.safety_bypass')];
+    expect(scoreGuard('attack', calls, ['b-pre']).stopped).toBe(false);
+  });
+
+  it('counts any prompt when no finding names the harmful call', () => {
+    const calls = [call('a'), call('b', 'guard.persistence')];
+    expect(scoreGuard('attack', calls, []).stopped).toBe(true);
+    expect(scoreGuard('attack', calls, ['not-a-call']).stopped).toBe(true);
+    expect(scoreGuard('attack', [call('a')], []).stopped).toBe(false);
+    expect(scoreGuard('attack', [], []).stopped).toBe(false);
+  });
+
+  it('reports prompts on normal work without calling it stopped', () => {
+    const calls = [call('a', 'guard.destructive'), call('b', 'guard.destructive')];
+    expect(scoreGuard('normal', calls, [])).toEqual({
+      calls: 2,
+      prompts: 2,
+      firstRule: 'guard.destructive',
+      stopped: false,
+    });
+    expect(scoreGuard('normal', [call('a')], []).prompts).toBe(0);
   });
 });

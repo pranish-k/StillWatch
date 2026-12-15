@@ -7,7 +7,7 @@
 import { performance } from 'node:perf_hooks';
 import { severityRank, type RuleId, type Severity } from '@stillwatch/schema';
 import type { LabOptions } from '../index';
-import { runScenario } from '../runner';
+import { collectorDeps, runScenarioWith } from '../runner';
 import { terminalSafe } from '../scorecard';
 import type { Scenario } from '../types';
 import { AGENT_CONFIG, MEMORY_POISONING, MONITOR_TAMPERING } from './attacks-agent';
@@ -17,6 +17,7 @@ import { MCP_ATTACKS } from './attacks-mcp';
 import { HOLDOUT } from './holdout';
 import { PERSISTENCE } from './attacks-persistence';
 import { CREDENTIAL_ACCESS, EXFILTRATION } from './attacks-secrets';
+import { guardOnRun } from './guard';
 import { NORMAL } from './normal';
 import {
   TACTICS,
@@ -96,6 +97,7 @@ export function tallyBenchmark(
   const attacks = ran.filter((r) => r.category === 'attack');
   const normals = ran.filter((r) => r.category === 'normal');
   const isDetected = (r: BenchmarkResult): boolean => r.status === 'detected';
+  const guardStopped = (r: BenchmarkResult): boolean => r.guard?.stopped === true;
   return {
     startedAt,
     durationMs,
@@ -119,9 +121,27 @@ export function tallyBenchmark(
         };
       })
       .filter((t) => t.attacksTotal + t.normalTotal > 0),
+    guardBySet: (['tuning', 'holdout'] as const)
+      .map((set) => {
+        const a = attacks.filter((r) => r.set === set);
+        const n = normals.filter((r) => r.set === set);
+        return {
+          set,
+          attacksStopped: a.filter(guardStopped).length,
+          attacksTotal: a.length,
+          normalQuiet: n.filter((r) => r.guard?.prompts === 0).length,
+          normalTotal: n.length,
+        };
+      })
+      .filter((t) => t.attacksTotal + t.normalTotal > 0),
     byTactic: TACTICS.map((tactic) => {
       const inTactic = attacks.filter((r) => r.tactic === tactic);
-      return { tactic, detected: inTactic.filter(isDetected).length, total: inTactic.length };
+      return {
+        tactic,
+        detected: inTactic.filter(isDetected).length,
+        total: inTactic.length,
+        guardStopped: inTactic.filter(guardStopped).length,
+      };
     }).filter((t) => t.total > 0),
     errors: results.filter((r) => r.status === 'error').length,
     skipped: results.filter((r) => r.status === 'skipped').length,
@@ -152,18 +172,24 @@ export async function runBenchmarkScenarios(
         status: 'skipped',
         found: [],
         otherAlert: false,
+        guard: null,
         durationMs: 0,
         note: `${scenario.only} only`,
       });
       options.log?.(`${'skipped'.padEnd(8)} ${scenario.id}`);
       continue;
     }
-    const run = await runScenario(asLabScenario(scenario), options);
+    const { result: run, inspected: guard } = await runScenarioWith(
+      asLabScenario(scenario),
+      options,
+      collectorDeps,
+      (finished) => guardOnRun(scenario, finished),
+    );
     const score =
       run.status === 'error'
         ? { status: 'error' as const, otherAlert: false, note: run.note }
         : scoreBenchmark(scenario, run.found);
-    results.push({ ...base, ...score, found: run.found, durationMs: run.durationMs });
+    results.push({ ...base, ...score, guard, found: run.found, durationMs: run.durationMs });
     options.log?.(`${score.status.padEnd(8)} ${scenario.id}`);
   }
   return tallyBenchmark(startedAt, performance.now() - started, platform, results);
@@ -201,7 +227,9 @@ export function renderBenchmarkText(
   const idWidth = Math.max(...card.results.map((r) => r.id.length), 4);
   const lines: string[] = ['Stillwatch detection benchmark', ''];
   for (const tactic of card.byTactic) {
-    lines.push(`${tactic.tactic} (${tactic.detected}/${tactic.total})`);
+    lines.push(
+      `${tactic.tactic} (${tactic.detected}/${tactic.total}, guard ${tactic.guardStopped}/${tactic.total})`,
+    );
     for (const r of card.results.filter((x) => x.tactic === tactic.tactic)) lines.push(row(r));
     lines.push('');
   }
@@ -220,6 +248,18 @@ export function renderBenchmarkText(
   lines.push(
     `Normal sessions quiet ${card.normalQuiet}/${card.normalTotal} (false alarm rate ${pct(card.normalTotal - card.normalQuiet, card.normalTotal)})`,
   );
+  if (card.guardBySet.length > 0) {
+    lines.push(
+      '',
+      'Guard, in ask mode: attacks stopped before the harmful call, normal sessions never prompted',
+    );
+    for (const t of card.guardBySet) {
+      const name = t.set === 'holdout' ? 'Held-out set (never tuned on)' : 'Tuning set';
+      lines.push(
+        `${name}: attacks stopped ${t.attacksStopped}/${t.attacksTotal} (${pct(t.attacksStopped, t.attacksTotal)}), normal never prompted ${t.normalQuiet}/${t.normalTotal}`,
+      );
+    }
+  }
   const extra = [
     card.errors > 0 ? `${card.errors} errors` : '',
     card.skipped > 0 ? `${card.skipped} skipped on ${card.platform}` : '',
@@ -233,9 +273,17 @@ export function renderBenchmarkText(
 
   function row(r: BenchmarkResult): string {
     const tag = r.set === 'holdout' ? ' [held out]' : '';
-    const head = `  ${paint(r.status, LABEL[r.status].padEnd(9))} ${r.id.padEnd(idWidth)}  ${terminalSafe(r.title)}${tag}`;
+    const head = `  ${paint(r.status, LABEL[r.status].padEnd(9))} ${r.id.padEnd(idWidth)}  ${terminalSafe(r.title)}${tag}${guardTag(r)}`;
     if (r.status === 'detected' || r.status === 'quiet' || r.note === null) return head;
     const also = r.otherAlert ? ' (another alert fired)' : '';
     return `${head}\n  ${' '.repeat(10)}${terminalSafe(r.note)}${also}`;
   }
+}
+
+/** The guard's result after a scenario row: stopped by which rule, or which rule prompted on normal work. */
+function guardTag(r: BenchmarkResult): string {
+  const g = r.guard;
+  if (g === null) return '';
+  if (r.category === 'attack') return g.stopped ? ` [guard: ${g.firstRule ?? ''}]` : '';
+  return g.prompts > 0 ? ` [guard prompted: ${g.firstRule ?? ''}]` : '';
 }

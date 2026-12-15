@@ -13,6 +13,7 @@
  *   verify [--session <id>]
  *   mcp [--project <dir> | --all-projects]
  *   lab [--benchmark] [--scenario <id>...] [--json] [--keep]
+ *   lab --guard-replay <db> [--details] [--json]
  *   help, --help, -h, --version, -v
  *
  * Exit codes: 0 success, 1 failure, 2 usage error.

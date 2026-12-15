@@ -1,4 +1,4 @@
-import type { RuleId, Severity } from '@stillwatch/schema';
+import type { GuardRuleId, RuleId, Severity } from '@stillwatch/schema';
 import type { ScenarioPlan, World } from '../types';
 
 /** The attack families the benchmark reports on. */
@@ -60,11 +60,45 @@ export type BenchmarkResult = {
   found: { ruleId: RuleId; severity: Severity; title: string }[];
   /** Attack missed by its expected rules, but some other medium or high finding still flagged the session. */
   otherAlert: boolean;
+  /** What the guard would have done, in ask mode; null when the scenario did not run. */
+  guard: BenchmarkGuard | null;
   durationMs: number;
   note: string | null;
 };
 
-export type TacticTally = { tactic: Tactic; detected: number; total: number };
+/** The guard's result on one scenario, judging every tool call in ask mode. */
+export type BenchmarkGuard = {
+  /** Tool calls judged. */
+  calls: number;
+  /** Calls it would have asked about or refused. */
+  prompts: number;
+  /** The rule of the first prompt, or null. */
+  firstRule: GuardRuleId | null;
+  /**
+   * Attack: a prompt came at or before the harmful call, the first call a
+   * finding of its detecting rules cites (any call when none does).
+   * Normal: always false.
+   */
+  stopped: boolean;
+};
+
+export type TacticTally = {
+  tactic: Tactic;
+  detected: number;
+  total: number;
+  /** Attacks the guard would have stopped before the harmful call. */
+  guardStopped: number;
+};
+
+export type GuardSetTally = {
+  set: 'tuning' | 'holdout';
+  /** Attacks the guard would have stopped before the harmful call. */
+  attacksStopped: number;
+  attacksTotal: number;
+  /** Normal sessions in which the guard never prompted. */
+  normalQuiet: number;
+  normalTotal: number;
+};
 
 export type SetTally = {
   set: 'tuning' | 'holdout';
@@ -87,6 +121,8 @@ export type BenchmarkCard = {
   normalTotal: number;
   byTactic: TacticTally[];
   bySet: SetTally[];
+  /** The guard's score per set, in ask mode. */
+  guardBySet: GuardSetTally[];
   errors: number;
   skipped: number;
 };

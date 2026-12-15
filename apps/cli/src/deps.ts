@@ -60,6 +60,8 @@ export type LabApi = Pick<
   | 'runBenchmark'
   | 'renderBenchmark'
   | 'listBenchmark'
+  | 'runGuardReplay'
+  | 'renderGuardReplay'
 >;
 
 export type Output = { write(text: string): void; readonly isTTY: boolean };

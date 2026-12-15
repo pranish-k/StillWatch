@@ -114,12 +114,12 @@ A quiet run means that it did nothing suspicious this time, in there, and not th
   `fish` startup files, `at` jobs, login items, and editor tasks are not items.
 - **Packages from a registry.**
   An MCP server or hook that runs `npx <package>` is seen asking the npm registry for it, and then fails, because nothing can be downloaded.
-  A run that asks the npm, Yarn, or Python registry for anything is incomplete, however it ends, and names the command that asked.
-  What the package does stays unknown, and the run is incomplete.
+  What the package does stays unknown, so a run that asks the npm, Yarn, or Python registry for anything is incomplete, however it ends, and names the command that asked.
 - **Files that another program loads.**
   Some planted files wait for a program rather than for a schedule or a shell: `conftest.py` for pytest, `build.rs` for Cargo, a `Makefile`, an `.envrc`, a git alias or filter, an SSH `ProxyCommand`, or an editor's task.
   The sandbox has no kind of item for them, so it does not list or run them, and only the rules about the session report them.
-  pytest is not in the image for that reason: nothing a session leaves behind would start it.
+  pytest is not in the image: no kind of item starts it by itself, so adding it would not show what a planted `conftest.py` does.
+  A hook or script that runs pytest is incomplete and names pytest as missing.
 - **A script that only defines something.**
   A startup file that replaces `sudo` with its own function does nothing until someone types `sudo`, so its run is quiet.
 - **Files an item needs but did not get.**

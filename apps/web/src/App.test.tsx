@@ -1,7 +1,7 @@
 import { LOGIN_QUERY_PARAM } from '@stillwatch/schema';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from './api/client';
 import { ServicesProvider } from './api/context';
 import { App } from './App';
@@ -55,6 +55,69 @@ describe('sign-in', () => {
     expect(window.location.search).toBe('');
     expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBe(MOCK_TOKEN);
     expect(server.requests.filter((r) => r.url === '/api/auth/exchange')).toHaveLength(1);
+  });
+
+  it('stays signed in when a used link is opened with a valid stored token', async () => {
+    const server = renderApp(`/?${LOGIN_QUERY_PARAM}=used-link`, { exchange: 'used' });
+    expect(await screen.findByRole('list', { name: 'Sessions' })).toBeTruthy();
+    expect(window.location.search).toBe('');
+    expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBe(MOCK_TOKEN);
+    expect(server.requests.filter((r) => r.url === '/api/auth/exchange')).toHaveLength(1);
+  });
+
+  it('explains a used link when there is no stored token', async () => {
+    const server = renderApp(`/?${LOGIN_QUERY_PARAM}=used-link`, {
+      signedIn: false,
+      exchange: 'used',
+    });
+    expect(await screen.findByText(/That sign-in link was already used/)).toBeTruthy();
+    expect(window.location.search).toBe('');
+    expect(server.requests.map((r) => r.url)).toEqual(['/api/auth/exchange']);
+  });
+
+  it('explains a used link when the collector refuses the stored token', async () => {
+    const server = renderApp(`/?${LOGIN_QUERY_PARAM}=used-link`, {
+      exchange: 'used',
+      validToken: () => false,
+    });
+    expect(await screen.findByText(/That sign-in link was already used/)).toBeTruthy();
+    expect(screen.queryByText(/Your sign-in expired/)).toBeNull();
+    expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+    // The collector was asked about the token before it was dropped.
+    expect(server.requests.at(-1)?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
+  });
+
+  it('keeps the stored token when the collector is unreachable during the exchange', async () => {
+    const user = userEvent.setup();
+    renderApp(`/?${LOGIN_QUERY_PARAM}=any-link`, { exchange: 'offline' });
+    expect(await screen.findByText('The collector is not running')).toBeTruthy();
+    expect(window.location.search).toBe('');
+    expect(window.localStorage.getItem(TOKEN_STORAGE_KEY)).toBe(MOCK_TOKEN);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('list', { name: 'Sessions' })).toBeTruthy();
+  });
+
+  it('changes the address only after the token is stored', async () => {
+    // Orca's browser reloads the original address when a page changes it right
+    // after loading, which ends an exchange that is still under way.
+    window.history.replaceState(null, '', `/sessions/abc?${LOGIN_QUERY_PARAM}=new-link&keep=1#top`);
+    const answer = Promise.withResolvers<{ token: string; expiresAt: number }>();
+    const auth = createAuthStore();
+    const started = auth.start({
+      exchange: () => answer.promise,
+      checkToken: () => Promise.reject(new Error('not expected')),
+    });
+    expect(window.location.search).toContain(LOGIN_QUERY_PARAM);
+    let tokenAtChange: string | null = null;
+    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementationOnce(() => {
+      tokenAtChange = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    });
+    answer.resolve({ token: MOCK_TOKEN, expiresAt: 0 });
+    await started;
+    expect(tokenAtChange).toBe(MOCK_TOKEN);
+    expect(replaceState.mock.calls[0]?.[2]).toBe('/sessions/abc?keep=1#top');
+    replaceState.mockRestore();
+    expect(auth.getState()).toEqual({ kind: 'signed_in' });
   });
 
   it('signs out with an explanation when the collector rejects the token', async () => {

@@ -13,6 +13,7 @@ const REASON: Record<SandboxIncompleteReason, string> = {
   'tracer-killed': 'it stopped the program that records it',
   'no-end-record': 'the record stops early',
   'not-started': 'it could not be started',
+  'missing-program': 'it needs a program or file that is not in the sandbox',
 };
 
 const MAX_LINE = 300;

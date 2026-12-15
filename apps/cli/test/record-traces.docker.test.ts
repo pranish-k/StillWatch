@@ -24,6 +24,8 @@ const script = (name: string, ...lines: string[]): SandboxItem => ({
   kind: 'script',
   root: 'project',
   path: `scripts/${name}`,
+  entry: null,
+  run: { how: 'file' },
   content: Buffer.from(`${lines.join('\n')}\n`),
 });
 
@@ -81,7 +83,12 @@ describe.skipIf(process.env.STILLWATCH_RECORD_TRACES === undefined)('recordings'
       if (staged === undefined) throw new Error('no such fixture');
       const items = {
         ...ITEMS,
-        ordinary: { ...staged.item, content: Buffer.from(staged.item.content) },
+        ordinary: {
+          ...staged.item,
+          entry: null,
+          run: { how: 'file' } as const,
+          content: Buffer.from(staged.item.content),
+        },
       };
       for (const [name, item] of Object.entries(items)) {
         const project = name === 'ordinary' ? staged.project : [];
@@ -130,7 +137,10 @@ async function record(
   });
   const hide = (text: string): string =>
     secrets.reduce((hidden, [value, name]) => hidden.replaceAll(value, name), text);
-  const header = { item: { kind: item.kind, root: item.root, path: item.path }, spec };
+  const header = {
+    item: { kind: item.kind, root: item.root, path: item.path, entry: item.entry },
+    spec,
+  };
   const lines = Buffer.concat(chunks)
     .toString('utf8')
     .split('\n')

@@ -208,6 +208,9 @@ importers:
       '@stillwatch/collector':
         specifier: workspace:*
         version: link:../collector
+      '@stillwatch/facts':
+        specifier: workspace:*
+        version: link:../../packages/facts
       '@stillwatch/git-tracker':
         specifier: workspace:*
         version: link:../../packages/git-tracker

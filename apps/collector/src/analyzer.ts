@@ -134,6 +134,7 @@ export class Analyzer {
       prior: store.getPriorContext(sessionId),
       guardDecisions: store.getSessionGuard(sessionId).decisions,
       guardChecks: store.getGuardChecks(sessionId),
+      sandboxRuns: store.getSandboxRuns(sessionId),
       modeHistory,
       home: this.ctx.userHome,
       status: status.status,

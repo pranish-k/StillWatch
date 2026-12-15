@@ -14,9 +14,11 @@ import {
   makeCanaries,
   NETWORK_READY,
   planInput,
+  placedPath,
   planRun,
   readRecords,
   SANDBOX_LIMITS,
+  type ScriptContext,
   type SandboxFile,
   type SandboxInput,
   type SandboxItem,
@@ -37,6 +39,10 @@ export type SandboxRunOptions = {
   item: SandboxItem;
   /** The project's files. Its `.env` and `.git` are replaced by the sandbox's own. */
   project: readonly SandboxFile[];
+  /** Scripts in the home directory that the item starts. */
+  home?: readonly SandboxFile[];
+  /** This computer's home and project directories, for scripts that name them in full. */
+  paths?: ScriptContext;
   /** Removes real secrets the item itself may contain from the result. */
   redactor: Redactor;
   timeoutMs?: number;
@@ -49,7 +55,14 @@ export async function runInSandbox(options: SandboxRunOptions): Promise<SandboxR
   const { docker, image, item, signal, now = Date.now } = options;
   const timeoutMs = options.timeoutMs ?? SANDBOX_LIMITS.timeoutMs;
   const canaries = makeCanaries(randomBytes);
-  const input = planOrFail({ item, project: options.project, canaries, timeoutMs });
+  const input = planOrFail({
+    item,
+    project: options.project,
+    home: options.home ?? [],
+    canaries,
+    ...(options.paths === undefined ? {} : { paths: options.paths }),
+    timeoutMs,
+  });
   const id = randomBytes(8).toString('hex');
   const parent = stillwatchPaths(options.stillwatchHome).sandbox;
   const runDir = join(parent, `run-${id}`);
@@ -72,8 +85,10 @@ export async function runInSandbox(options: SandboxRunOptions): Promise<SandboxR
         kind: item.kind,
         root: item.root,
         path: item.path,
+        entry: item.entry,
         sha256: createHash('sha256').update(item.content).digest('hex'),
       },
+      itemPath: placedPath(item),
       image,
       startedAt,
       durationMs: Math.round(performance.now() - started),

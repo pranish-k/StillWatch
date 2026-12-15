@@ -30,6 +30,7 @@ export type CollectorApi = Pick<
   | 'stopCollector'
   | 'runCollector'
   | 'createLoginUrl'
+  | 'createPipeline'
 >;
 
 export type InstallerApi = Pick<
@@ -55,7 +56,10 @@ export type StorageApi = Pick<
   'openStore' | 'installSqliteWarningFilter' | 'projectIdFor'
 >;
 export type McpServerApi = Pick<typeof mcpServer, 'createMcpServer' | 'serveStdio'>;
-export type ReportsApi = Pick<typeof reports, 'buildSessionReport' | 'renderMarkdownReport'>;
+export type ReportsApi = Pick<
+  typeof reports,
+  'buildSessionReport' | 'renderMarkdownReport' | 'reportSandboxRun'
+>;
 export type LabApi = Pick<
   typeof lab,
   | 'runLab'

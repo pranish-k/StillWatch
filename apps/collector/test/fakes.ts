@@ -144,6 +144,9 @@ export class FakeStore implements Store {
   getSessionEvents(sessionId: string): StoredEvent[] {
     return this.events.filter((e) => e.sessionId === sessionId);
   }
+  readSessionEvents(sessionId: string): { events: StoredEvent[]; malformed: number } {
+    return { events: this.getSessionEvents(sessionId), malformed: 0 };
+  }
   sessionsWithStatus(status: SessionStatus): SessionRecord[] {
     return [...this.sessions.values()].filter((s) => s.status === status);
   }

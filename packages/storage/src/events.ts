@@ -35,6 +35,33 @@ export function getSessionEvents(conn: Connection, sessionId: string): StoredEve
     .map(rowToEvent);
 }
 
+/**
+ * All events of a session in display order, like `getSessionEvents`, except
+ * that a row that cannot be read (a column of the wrong type or JSON that
+ * does not parse) is skipped and counted instead of failing the whole read.
+ */
+export function readSessionEvents(
+  conn: Connection,
+  sessionId: string,
+): { events: StoredEvent[]; malformed: number } {
+  const events: StoredEvent[] = [];
+  let malformed = 0;
+  for (const row of conn.iterate(
+    `SELECT ${EVENT_COLUMNS} FROM events WHERE session_id = ? ORDER BY order_ts, seq`,
+    sessionId,
+  )) {
+    let event: StoredEvent;
+    try {
+      event = rowToEvent(row);
+    } catch {
+      malformed++;
+      continue;
+    }
+    events.push(event);
+  }
+  return { events, malformed };
+}
+
 /** One page of a session's events in display order. */
 export function listEvents(
   conn: Connection,

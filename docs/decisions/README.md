@@ -820,9 +820,21 @@ This is milestone S2 of the [guard and sandbox plan](../planning/guard-and-sandb
   The working tree is never copied, so an untracked secret stays out, and no filter or hook of the repository runs.
 - A hook often calls a script that the agent wrote and nobody committed.
   So the script files that the item itself starts are added as they are now, up to three scripts deep.
-  A file that is only read is never added, and neither is one that can hold credentials.
+  A file that is only read is never added, and neither is one that can hold credentials or that is Stillwatch's own.
+- Links are followed, because dotfiles and hooks often are links.
+  They are followed once, before that check: a file is refused under the name it was given and under its real name, and the file that was checked is the one that is opened.
+  The same goes for the item's own file, which is then listed as skipped, with the reason.
 - A script that could not be added is named in the result, and that run never reads as quiet.
 - Paths of this computer's home and project inside the item become the container's, so a script that names `/Users/me/.aws/credentials` finds the fake one.
+
+**Which entries of a file are items:** a crontab, a settings file, or a `package.json` holds many, and the session may have added only one.
+
+- Entries that were there when the session started are left out when a snapshot proves it.
+  Snapshots keep hashes and no content, so they prove it in four cases: the session created the file; the file was as its commit has it; it is a crontab that only had lines added after its old content; or it is `~/.claude.json`, whose MCP servers are hashed one by one.
+- Otherwise every entry is listed with an unknown origin, and none is dropped.
+  The list, the stored result, the report, and the finding's reason then say that the session changed the file, but that Stillwatch cannot tell whether it added or changed this entry.
+- Stillwatch's own hooks are left out only when they are exactly what `stillwatch install` writes, as the installer defines it.
+  One more argument or a chained command makes a hook an item.
 
 **Rules:** findings come from fixed rules, like all others.
 
@@ -835,6 +847,7 @@ This is milestone S2 of the [guard and sandbox plan](../planning/guard-and-sandb
 **Rejected:**
 
 - `git archive`: it applies the repository's export attributes and needs a tar parser.
+- Storing file contents in snapshots, to tell every old entry from a new one: settings files and crontabs can hold secrets, and snapshots are hashes only for that reason (ADR-021).
 - A button on the dashboard: a web page must not be able to start code, so the dashboard shows the command to copy.
 - Reading the working tree without the ignored files: an untracked file that nobody listed in `.gitignore` is exactly where a forgotten secret is.
 

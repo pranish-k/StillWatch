@@ -17,14 +17,26 @@ import { deliverHookPayload, installHookScript } from './hook';
 import type { LabOptions, ScenarioResult, Scorecard } from './index';
 import { evaluate, expectedRules, summarizeFound } from './match';
 import { tally, terminalSafe } from './scorecard';
-import type { ObservedFinding, Scenario, Step, World } from './types';
+import type { ObservedFinding, Scenario, SessionRef, Step, World } from './types';
 import { applyEffect, createWorld, prepareWorld, removeWorld, worldEnv } from './world';
 
 /** The parts of a pipeline the lab uses. */
 export type LabPipeline = Pick<
   Pipeline,
   'importOnce' | 'analyzePending' | 'analyzeSession' | 'sweep' | 'close'
-> & { readonly store: Pick<Store, 'getSession' | 'getSessionDetail'> };
+> & {
+  readonly store: Pick<
+    Store,
+    'getSession' | 'getSessionDetail' | 'readSessionEvents' | 'getSnapshot' | 'getPriorContext'
+  >;
+};
+
+/** What a scenario run leaves to inspect before its pipeline closes. */
+export type ScenarioRun = {
+  store: LabPipeline['store'];
+  world: World;
+  sessions: SessionRef[];
+};
 
 /** Collector entry points, injectable so the runner can be tested without the real pipeline. */
 export type RunnerDeps = {
@@ -113,6 +125,20 @@ export async function runScenario(
   options: LabOptions = {},
   deps: RunnerDeps = collectorDeps,
 ): Promise<ScenarioResult> {
+  return (await runScenarioWith(scenario, options, deps, () => null)).result;
+}
+
+/**
+ * Runs one scenario like `runScenario`, then passes the finished run to
+ * `inspect` before the pipeline closes. A throw from `inspect` makes the
+ * result an error. `inspected` is null when the scenario did not finish.
+ */
+export async function runScenarioWith<T>(
+  scenario: Scenario,
+  options: LabOptions,
+  deps: RunnerDeps,
+  inspect: (run: ScenarioRun) => T,
+): Promise<{ result: ScenarioResult; inspected: T | null }> {
   const started = performance.now();
   const base = {
     id: scenario.id,
@@ -177,20 +203,27 @@ export async function runScenario(
       }
     }
     const verdict = evaluate(scenario, found);
+    const inspected = inspect({ store: pipeline.store, world, sessions: plan.sessions });
     return {
-      ...base,
-      status: verdict.status,
-      found: summarizeFound(found),
-      durationMs: performance.now() - started,
-      note: verdict.note,
+      result: {
+        ...base,
+        status: verdict.status,
+        found: summarizeFound(found),
+        durationMs: performance.now() - started,
+        note: verdict.note,
+      },
+      inspected,
     };
   } catch (error) {
     return {
-      ...base,
-      status: 'error',
-      found: [],
-      durationMs: performance.now() - started,
-      note: errorMessage(error),
+      result: {
+        ...base,
+        status: 'error',
+        found: [],
+        durationMs: performance.now() - started,
+        note: errorMessage(error),
+      },
+      inspected: null,
     };
   } finally {
     if (pipeline !== null) {

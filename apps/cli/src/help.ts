@@ -112,13 +112,17 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
     ],
   },
   lab: {
-    usage: 'stillwatch lab [--benchmark] [--scenario <id>]... [--json] [--keep]',
+    usage:
+      'stillwatch lab [--benchmark] [--scenario <id>]... [--json] [--keep]\n       stillwatch lab --guard-replay <db> [--details] [--json]',
     summary: 'Run the attack lab in temporary directories and print a scorecard.',
     details: [
-      '--benchmark       Run the larger detection benchmark instead; misses are reported, not failed',
-      '--scenario <id>   Run only this scenario (repeatable)',
-      '--json            Print the scorecard as JSON',
-      '--keep            Keep the temporary directories for inspection',
+      '--benchmark           Run the larger detection benchmark instead; misses are reported, not failed',
+      '--scenario <id>       Run only this scenario (repeatable)',
+      '--json                Print the scorecard as JSON',
+      '--keep                Keep the temporary directories for inspection',
+      '--guard-replay <db>   Run the guard over every tool call recorded in a Stillwatch database and',
+      '                      count the prompts it would have shown; the database is only read',
+      '--details             With --guard-replay, list every prompt with its reason',
       'Exits 1 when an attack is missed, a normal scenario is noisy, or a scenario fails.',
       'With --benchmark, exits 1 only when a scenario fails to run.',
     ],
@@ -126,6 +130,7 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
       'stillwatch lab',
       'stillwatch lab --scenario git-hook --keep',
       'stillwatch lab --benchmark',
+      'stillwatch lab --guard-replay ~/.stillwatch/stillwatch.db',
     ],
   },
 };

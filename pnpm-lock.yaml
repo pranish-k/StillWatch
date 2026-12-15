@@ -305,6 +305,9 @@ importers:
       '@stillwatch/collector':
         specifier: workspace:*
         version: link:../apps/collector
+      '@stillwatch/guard':
+        specifier: workspace:*
+        version: link:../packages/guard
       '@stillwatch/schema':
         specifier: workspace:*
         version: link:../packages/schema

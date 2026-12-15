@@ -1,4 +1,6 @@
-import { UsageError, parse } from '../args';
+import { resolve } from 'node:path';
+import { CliError, UsageError, parse } from '../args';
+import { errorMessage, stillwatchHome } from '../common';
 import type { Ctx } from '../output';
 
 export async function labCommand(ctx: Ctx, args: string[]): Promise<number> {
@@ -7,8 +9,21 @@ export async function labCommand(ctx: Ctx, args: string[]): Promise<number> {
     json: { type: 'boolean' },
     keep: { type: 'boolean' },
     benchmark: { type: 'boolean' },
+    'guard-replay': { type: 'string' },
+    details: { type: 'boolean' },
   });
   const { deps } = ctx;
+  const replay = values['guard-replay'];
+  if (replay !== undefined) {
+    if (values.benchmark === true || (values.scenario ?? []).length > 0 || values.keep === true) {
+      throw new UsageError(
+        '--guard-replay cannot be combined with --benchmark, --scenario, or --keep',
+        'lab',
+      );
+    }
+    return guardReplay(ctx, replay, values.json === true, values.details === true);
+  }
+  if (values.details === true) throw new UsageError('--details needs --guard-replay', 'lab');
   const scenarios = values.scenario ?? [];
   const benchmark = values.benchmark === true;
   const list = benchmark ? deps.lab.listBenchmark() : deps.lab.listScenarios();
@@ -53,4 +68,25 @@ export async function labCommand(ctx: Ctx, args: string[]): Promise<number> {
     card.errors > 0 ||
     card.results.some((result) => result.status === 'missed' || result.status === 'noisy');
   return failed ? 1 : 0;
+}
+
+function guardReplay(ctx: Ctx, dbPath: string, json: boolean, details: boolean): number {
+  const { deps } = ctx;
+  const path = resolve(deps.cwd, dbPath);
+  deps.storage.installSqliteWarningFilter();
+  if (!json) ctx.err(`Replaying the guard over ${ctx.path(path)} (read-only)...`);
+  let report;
+  try {
+    report = deps.lab.runGuardReplay({
+      dbPath: path,
+      home: deps.home,
+      stillwatchHome: stillwatchHome(ctx),
+      details,
+    });
+  } catch (error) {
+    throw new CliError(`Cannot replay ${ctx.path(path)}: ${errorMessage(error)}`);
+  }
+  if (json) ctx.out(JSON.stringify(report, null, 2));
+  else ctx.out(deps.lab.renderGuardReplay(report));
+  return 0;
 }

@@ -14,6 +14,7 @@
     "@stillwatch/schema": "workspace:*",
     "@stillwatch/collector": "workspace:*",
     "@stillwatch/adapter-claude": "workspace:*",
+    "@stillwatch/guard": "workspace:*",
     "@stillwatch/storage": "workspace:*"
   }
 }

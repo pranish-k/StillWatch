@@ -46,7 +46,10 @@ afterEach(async () => {
 /** Sets the mode as `stillwatch mode` does, by default a minute ago, before any spooled event. */
 async function setMode(mode: StillwatchMode, at = Date.now() - 60_000): Promise<void> {
   const config = await loadOrCreateConfig(swHome, at);
-  await saveConfig(swHome, setConfigMode(config, mode, at));
+  // The config is newer than a backdated change. A history out of order would be
+  // repaired with the time it is read, which can be after the spooled events.
+  const modeHistory = config.modeHistory.filter((change) => change.at <= at);
+  await saveConfig(swHome, setConfigMode({ ...config, modeHistory }, mode, at));
 }
 
 type CallOptions = { session?: string; permissionMode?: string; tool?: string };

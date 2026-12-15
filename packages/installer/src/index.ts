@@ -163,6 +163,19 @@ function isStillwatchHandler(value: unknown, hookScript: string): boolean {
   );
 }
 
+/**
+ * True only for a handler that is exactly what `plans` install for `event`. Use
+ * this before trusting an entry: everything else here finds a handler by its
+ * script alone, so that a damaged entry can still be updated or removed.
+ */
+export function isPlannedHandler(
+  event: string,
+  handler: unknown,
+  plans: readonly HookEntryPlan[],
+): boolean {
+  return plans.some((plan) => plan.event === event && deepEqual(handlerFor(plan), handler));
+}
+
 function parseSettings(text: string | null): Record<string, unknown> {
   if (text === null) return {};
   const body = text.startsWith('﻿') ? text.slice(1) : text;

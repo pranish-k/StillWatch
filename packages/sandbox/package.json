@@ -1,0 +1,16 @@
+{
+  "name": "@stillwatch/sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plans a sandbox run and turns its trace into a result. Pure code, no Docker.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@stillwatch/schema": "workspace:*"
+  }
+}

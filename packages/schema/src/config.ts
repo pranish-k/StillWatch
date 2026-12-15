@@ -102,6 +102,8 @@ export type StillwatchPaths = {
   pidFile: string;
   logs: string;
   logFile: string;
+  /** Holds one private directory per sandbox run, removed when the run ends. */
+  sandbox: string;
   /** A stable copy of the CLI, made when it was installed from a temporary cache like npx. */
   app: string;
 };
@@ -123,6 +125,7 @@ export function stillwatchPaths(stillwatchHome: string): StillwatchPaths {
     pidFile: joinPath(home, 'run', 'collector.pid'),
     logs: joinPath(home, 'logs'),
     logFile: joinPath(home, 'logs', 'collector.log'),
+    sandbox: joinPath(home, 'sandbox'),
     app: joinPath(home, 'app'),
   };
 }

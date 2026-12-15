@@ -360,6 +360,7 @@ export function makeInput(b: SessionBuilder, over: Partial<AnalysisInput> = {}):
     prior: prior(),
     guardDecisions: [],
     guardChecks: [],
+    sandboxRuns: [],
     modeHistory: [],
     home: HOME,
     status: 'active',

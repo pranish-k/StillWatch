@@ -15,6 +15,13 @@ import { newMcpServer } from './mcp';
 import { noteLoaded, noteWritten } from './memory';
 import { newDomain } from './network';
 import { ci, gitConfig, gitHook, scheduledTask, startupFile, taskRunner } from './persistence';
+import {
+  sandboxContactedHost,
+  sandboxCredentialRead,
+  sandboxCredentialSent,
+  sandboxHidActivity,
+  sandboxRanDownload,
+} from './sandbox';
 import { secretExfiltration, secretRead } from './secrets';
 
 export const RULE_FUNCTIONS: Readonly<Record<RuleId, RuleFn>> = {
@@ -39,4 +46,9 @@ export const RULE_FUNCTIONS: Readonly<Record<RuleId, RuleFn>> = {
   'mcp.new_server': newMcpServer,
   'monitor.tampering': monitorTampering,
   'background.left_running': backgroundLeftRunning,
+  'sandbox.credential_sent': sandboxCredentialSent,
+  'sandbox.credential_read': sandboxCredentialRead,
+  'sandbox.ran_download': sandboxRanDownload,
+  'sandbox.contacted_host': sandboxContactedHost,
+  'sandbox.hid_activity': sandboxHidActivity,
 };

@@ -6,9 +6,9 @@
 /** Version of `EventFacts` produced by `@stillwatch/facts`. */
 export const FACTS_VERSION = 4;
 /** Version of the analysis output produced by `@stillwatch/rules`. */
-export const ANALYSIS_VERSION = 6;
+export const ANALYSIS_VERSION = 7;
 /** Version of `SessionReport` produced by `@stillwatch/reports`. */
-export const REPORT_VERSION = 4;
+export const REPORT_VERSION = 5;
 /** Version of `SessionSnapshot` produced by `@stillwatch/git-tracker`. */
 export const SNAPSHOT_VERSION = 1;
 

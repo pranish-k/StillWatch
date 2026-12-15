@@ -8,8 +8,37 @@
 
 export const SANDBOX_RESULT_VERSION = 1;
 
-export const SANDBOX_ITEM_KINDS = ['git-hook', 'script'] as const;
+/** `script` is a plain file, for `stillwatch sandbox try`. A session leaves the others behind. */
+export const SANDBOX_ITEM_KINDS = [
+  'git-hook',
+  'startup-file',
+  'package-script',
+  'cron',
+  'systemd-unit',
+  'launch-agent',
+  'claude-hook',
+  'mcp-server',
+  'script',
+] as const;
 export type SandboxItemKind = (typeof SANDBOX_ITEM_KINDS)[number];
+
+/** A kind's label inside a sentence: lower case, except for names. */
+export function sandboxKindInText(kind: SandboxItemKind): string {
+  const label = SANDBOX_KIND_LABEL[kind];
+  return kind === 'claude-hook' || kind === 'mcp-server' ? label : label.toLowerCase();
+}
+
+export const SANDBOX_KIND_LABEL: Readonly<Record<SandboxItemKind, string>> = {
+  'git-hook': 'Git hook',
+  'startup-file': 'Startup file',
+  'package-script': 'Package script',
+  cron: 'Cron entry',
+  'systemd-unit': 'Systemd unit',
+  'launch-agent': 'Launch agent',
+  'claude-hook': 'Claude Code hook',
+  'mcp-server': 'MCP server',
+  script: 'Script',
+};
 
 /** Where an item lives: below the project's root, or below the home directory. */
 export type SandboxRoot = 'project' | 'home';
@@ -144,11 +173,20 @@ export type SandboxIncompleteReason =
   /** The record stops early. */
   | 'no-end-record'
   /** The item itself never ran, for example because its interpreter is not in the image. */
-  | 'not-started';
+  | 'not-started'
+  /** It ended because a program it needs is not in the image, so the rest of it never ran. */
+  | 'missing-program';
 
 export type SandboxRunResult = {
   v: typeof SANDBOX_RESULT_VERSION;
-  item: { kind: SandboxItemKind; root: SandboxRoot; path: string; sha256: string };
+  item: {
+    kind: SandboxItemKind;
+    root: SandboxRoot;
+    path: string;
+    /** Which entry of the file ran, such as a script's or a server's name, or null for a whole file. */
+    entry: string | null;
+    sha256: string;
+  };
   /** Tag of the image it ran in. */
   image: string;
   startedAt: number;
@@ -169,4 +207,24 @@ export type SandboxRunResult = {
   warnings: SandboxWarning[];
   /** The first 4 KB the item printed on each stream. */
   output: { stdout: string; stderr: string };
+};
+
+/**
+ * The file an item came from, compared with what the session left there.
+ * `unknown`: the session recorded no hash that can be compared.
+ */
+export type SandboxItemState = 'same' | 'changed' | 'unknown';
+
+/** A sandbox run stored with the session that left the item behind. Redacted. */
+export type SandboxRunRecord = {
+  id: string;
+  sessionId: string;
+  /** The same for every run of one item in a session. Only its newest run is kept. */
+  itemKey: string;
+  /** Absolute path on this computer of the file the item is in, or "crontab". */
+  path: string;
+  state: SandboxItemState;
+  /** Files it starts that could not go with it, such as ones that no longer exist. Absolute paths. */
+  missing: string[];
+  result: SandboxRunResult;
 };

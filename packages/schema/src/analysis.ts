@@ -8,6 +8,7 @@ import type { EventFacts } from './facts';
 import type { Finding, RiskLevel } from './findings';
 import type { GuardDecisionRecord, ModeChange } from './guard';
 import type { Redaction } from './redaction';
+import type { SandboxRunRecord } from './sandbox';
 import type {
   Artifact,
   CaptureGap,
@@ -73,6 +74,8 @@ export type AnalysisInput = {
   guardChecks: string[];
   /** When each Stillwatch mode was set, oldest first, from `config.json`. */
   modeHistory: ModeChange[];
+  /** What the items this session left behind did in the sandbox, newest run of each. */
+  sandboxRuns: SandboxRunRecord[];
   /** The user's home directory, for path classification. */
   home: string;
   /** Status as determined by the collector for this run. */

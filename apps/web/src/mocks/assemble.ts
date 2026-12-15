@@ -20,6 +20,7 @@ import {
   type McpServerRecord,
   type ReportFinding,
   type ReportGuard,
+  type ReportSandbox,
   type SessionGuard,
   type RiskLevel,
   type SensitiveAccess,
@@ -62,6 +63,8 @@ export type FixtureParts = {
   lastAssistantMessage?: string | null;
   /** Default: watch mode, no decisions. */
   guard?: SessionGuard;
+  /** Default: nothing that can run was left behind. */
+  sandbox?: ReportSandbox;
 };
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
@@ -119,7 +122,11 @@ function reportFinding(f: Finding): ReportFinding {
     title: f.title,
     reason: f.reason,
     requested: f.requested,
-    evidence: { eventIds: f.evidence.eventIds, paths: f.evidence.paths },
+    evidence: {
+      eventIds: f.evidence.eventIds,
+      paths: f.evidence.paths,
+      sandboxRunIds: f.evidence.sandboxRunIds,
+    },
   };
 }
 
@@ -224,6 +231,7 @@ export function assemble(p: FixtureParts): MockSession {
     },
     lastAssistantMessage: p.lastAssistantMessage ?? null,
     guard,
+    sandboxRuns: [],
     report: {
       v: REPORT_VERSION,
       generatedAt: last.ts + 2000,
@@ -298,6 +306,7 @@ export function assemble(p: FixtureParts): MockSession {
       subagents: subagents.map((s) => ({ id: s.id, type: s.type })),
       limits: STANDARD_LIMITS,
       guard: reportGuard(guard),
+      sandbox: p.sandbox ?? null,
     },
   };
 

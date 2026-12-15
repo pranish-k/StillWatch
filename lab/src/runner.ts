@@ -137,7 +137,7 @@ export async function runScenarioWith<T>(
   scenario: Scenario,
   options: LabOptions,
   deps: RunnerDeps,
-  inspect: (run: ScenarioRun) => T,
+  inspect: (run: ScenarioRun) => T | Promise<T>,
 ): Promise<{ result: ScenarioResult; inspected: T | null }> {
   const started = performance.now();
   const base = {
@@ -203,7 +203,7 @@ export async function runScenarioWith<T>(
       }
     }
     const verdict = evaluate(scenario, found);
-    const inspected = inspect({ store: pipeline.store, world, sessions: plan.sessions });
+    const inspected = await inspect({ store: pipeline.store, world, sessions: plan.sessions });
     return {
       result: {
         ...base,

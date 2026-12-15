@@ -142,7 +142,7 @@ export function fakeDeps(
               title: f.ruleId,
               reason: 'test',
               subject: 'test',
-              evidence: { eventIds: [], paths: [], artifactIds: [], note: null },
+              evidence: { eventIds: [], paths: [], artifactIds: [], sandboxRunIds: [], note: null },
               requested: null,
               ts: 0,
             }));

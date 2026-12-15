@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -29,6 +30,7 @@ beforeEach(() => {
   bin = join(root, 'bin');
   stillwatchHome = join(root, 'stillwatch');
   mkdirSync(bin);
+  linkGit();
   mkdirSync(join(root, 'dist/sandbox'), { recursive: true });
   writeFileSync(join(root, 'dist/sandbox/Dockerfile'), 'FROM scratch\n');
   writeFileSync(join(root, 'dist/sandbox/supervisor.mjs'), '// supervisor\n');
@@ -38,11 +40,14 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** Where git is. The rest of the real PATH stays out, so no real crontab or Docker is found. */
-function gitDir(): string {
-  for (const dir of (process.env.PATH ?? '').split(':'))
-    if (existsSync(join(dir, 'git'))) return dir;
-  throw new Error('git is not on PATH');
+/**
+ * Puts the real git, and nothing else of the real PATH, in the test's `bin`.
+ * Its directory will not do: on Linux it also has the real crontab and Docker.
+ */
+function linkGit(): void {
+  const dir = (process.env.PATH ?? '').split(':').find((d) => existsSync(join(d, 'git')));
+  if (dir === undefined) throw new Error('git is not on PATH');
+  symlinkSync(join(dir, 'git'), join(bin, 'git'));
 }
 
 type Answer = { code?: number; out?: string; err?: string };
@@ -284,7 +289,7 @@ describe('stillwatch sandbox run', () => {
   }
   const run = (world: LeftBehindWorld, ...args: string[]) =>
     sandbox(['run', 'latest', ...args], {
-      env: { HOME: world.home, STILLWATCH_HOME: world.stillwatchHome, PATH: `${bin}:${gitDir()}` },
+      env: { HOME: world.home, STILLWATCH_HOME: world.stillwatchHome, PATH: bin },
       home: world.home,
     });
   function stored(world: LeftBehindWorld): SandboxRunRecord[] {

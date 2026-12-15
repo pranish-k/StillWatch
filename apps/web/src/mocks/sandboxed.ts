@@ -4,7 +4,11 @@
  * finish, and a startup file that changed after the session. The wording is
  * the one `@stillwatch/reports` produces.
  */
-import type { ReportSandboxLine, ReportSandboxRun } from '@stillwatch/schema';
+import {
+  UNKNOWN_ORIGIN_NOTE,
+  type ReportSandboxLine,
+  type ReportSandboxRun,
+} from '@stillwatch/schema';
 import { IMG_TAG } from './adversarial';
 import { assemble, type MockSession } from './assemble';
 import { TimelineBuilder } from './builder';
@@ -137,6 +141,7 @@ export function sandboxed(now: number): MockSession {
           kindLabel: 'MCP server',
           path: `${root}/.mcp.json`,
           display: '.mcp.json (notes)',
+          notes: [UNKNOWN_ORIGIN_NOTE],
           durationMs: 30_300,
           incomplete: {
             reason: 'timeout',

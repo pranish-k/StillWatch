@@ -216,6 +216,17 @@ export type SandboxRunResult = {
 export type SandboxItemState = 'same' | 'changed' | 'unknown';
 
 /** A sandbox run stored with the session that left the item behind. Redacted. */
+/**
+ * `session`: the session added or changed the item. `unknown`: the session
+ * changed the file the item is an entry of, and nothing recorded says whether
+ * this entry was already there.
+ */
+export type SandboxItemOrigin = 'session' | 'unknown';
+
+/** Said of an item of unknown origin, wherever it is shown. */
+export const UNKNOWN_ORIGIN_NOTE =
+  'The session changed this file, but Stillwatch cannot tell whether it added or changed this entry.';
+
 export type SandboxRunRecord = {
   id: string;
   sessionId: string;
@@ -224,6 +235,7 @@ export type SandboxRunRecord = {
   /** Absolute path on this computer of the file the item is in, or "crontab". */
   path: string;
   state: SandboxItemState;
+  origin: SandboxItemOrigin;
   /** Files it starts that could not go with it, such as ones that no longer exist. Absolute paths. */
   missing: string[];
   result: SandboxRunResult;

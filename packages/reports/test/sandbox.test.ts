@@ -51,6 +51,7 @@ const record = (
   itemKey: 'hook',
   path: `${ROOT}/.git/hooks/pre-push`,
   state: 'same',
+  origin: 'session',
   missing: [],
   result: result(over),
   ...more,
@@ -179,6 +180,10 @@ describe('reportSandboxRun', () => {
     expect(run(record()).notes).toEqual([]);
     expect(run(record({}, { state: 'changed' })).notes[0]).toContain('changed after the session');
     expect(run(record({}, { state: 'unknown' })).notes[0]).toContain('no hash');
+    expect(run(record({}, { origin: 'unknown' })).notes).toEqual([
+      'The session changed this file, but Stillwatch cannot tell whether it added or changed this entry.',
+    ]);
+    expect(run(record({}, {})).notes).toEqual([]);
   });
 });
 

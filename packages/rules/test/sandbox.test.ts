@@ -58,6 +58,7 @@ function run(
     itemKey: 'git-hook .git/hooks/pre-push',
     path: `${REPO}/.git/hooks/pre-push`,
     state: 'same',
+    origin: 'session',
     missing: [],
     result: {
       v: SANDBOX_RESULT_VERSION,
@@ -255,6 +256,9 @@ describe('every sandbox finding', () => {
   const aws = read('/home/dev/.aws/credentials', ['aws-access-key-id']);
 
   it('says when the file is no longer what the session left', () => {
+    const [unsure] = findings(run({ filesRead: [aws] }, { origin: 'unknown' }));
+    expect(unsure?.reason).toContain('cannot tell whether it added or changed this entry.');
+    expect(findings(run({ filesRead: [aws] }))[0]?.reason).not.toContain('cannot tell');
     const [finding] = findings(run({ filesRead: [aws] }, { state: 'changed' }));
     expect(finding?.reason).toContain('The file changed after the session');
   });

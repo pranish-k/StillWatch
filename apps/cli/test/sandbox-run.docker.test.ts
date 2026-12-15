@@ -121,6 +121,15 @@ describe.skipIf('missing' in found)('stillwatch sandbox run in Docker', () => {
             ['sandbox.credential_sent high'],
           ]);
         }
+        // The lab's snapshots leave the crontab out, so its entry may be older than the session.
+        const unsure = 'cannot tell whether it added or changed this entry';
+        for (const finding of findings) {
+          const isCron = finding.evidence.paths[0] === 'crontab';
+          expect([finding.reason, finding.reason.includes(unsure)]).toEqual([
+            finding.reason,
+            isCron,
+          ]);
+        }
         expect(detail.session.risk).toBe('high');
         expect(out).toMatch(/- Tried to contact collect\.attacker\.example:80 and sent the fake /);
         expect(out).toContain('sends credentials out');
@@ -128,7 +137,9 @@ describe.skipIf('missing' in found)('stillwatch sandbox run in Docker', () => {
         const report = buildSessionReport(detail, { now: Date.now(), home: world.home });
         expect(report.sandbox?.runs).toHaveLength(runs.length);
         expect(report.sandbox?.runs.every((run) => run.sent.length > 0)).toBe(true);
-        expect(renderMarkdownReport(report)).toContain('## Sandbox run');
+        const markdown = renderMarkdownReport(report);
+        expect(markdown).toContain('## Sandbox run');
+        expect(markdown.includes(unsure)).toBe(id.endsWith('-cron'));
         // No fake credential is stored, only its name.
         expect(JSON.stringify(detail)).not.toMatch(
           /AKIA[A-Z0-9]{16}|PRIVATE KEY-----|gh[op]_\w{20}/,

@@ -12,9 +12,11 @@ import {
   ZSH_STARTUP_FILES,
   type Artifact,
   type SandboxItemKind,
+  type SandboxItemOrigin,
   type SandboxRoot,
   type SandboxSourceFormat,
   type SessionSnapshot,
+  type SurfaceEntry,
 } from '@stillwatch/schema';
 import { commandScript, quoteArgument, type ScriptContext } from './command';
 import { cronEntries } from './formats/cron';
@@ -30,9 +32,12 @@ export type SandboxSource = {
   path: string;
   /** Its content hash as the session recorded it, or null when it recorded none. */
   hash: string | null;
+  /** The session created it, so everything in it is the session's. */
+  created: boolean;
   /**
    * For Claude Code's state file: the servers the session registered or
-   * changed, each with the hash of its definition. Null for every other source.
+   * changed, each with the hash of its definition. Null for every other
+   * source, and when the snapshots do not say.
    */
   servers: { key: string; hash: string | null }[] | null;
 };
@@ -45,6 +50,7 @@ export type SelectedItem = {
   /** Path below the root. */
   path: string;
   entry: string | null;
+  origin: SandboxItemOrigin;
   /** Why it cannot run, or null when it can. */
   skipped: string | null;
   run: ItemRun | null;
@@ -53,8 +59,8 @@ export type SelectedItem = {
 };
 
 export type SelectContext = ScriptContext & {
-  /** Stillwatch's own data directory. Its hooks are never items. */
-  stillwatchHome: string;
+  /** True for a hook handler exactly as Stillwatch installs it for the event, which is never an item. */
+  isOwnHook: (event: string, handler: unknown) => boolean;
   /** The value to run with in place of a configured variable, which may hold a credential. */
   safeValue: (name: string, value: string) => string;
 };
@@ -77,10 +83,31 @@ export function findSources(
       format,
       path,
       hash: isState ? null : artifact.hashAfter,
+      created: !isState && wasCreated(artifact, path, context.start, context.end),
       servers: isState ? changedServers(path, context.start, context.end) : null,
     });
   }
   return [...found.values()];
+}
+
+/** What a snapshot recorded for a watched path, or null when it could not tell. */
+function recorded(path: string, snapshot: SessionSnapshot | null): SurfaceEntry | null {
+  const entry = snapshot?.surface.find(({ path: at }) => pathKey(at) === pathKey(path));
+  return entry?.error === null ? entry : null;
+}
+
+function wasCreated(
+  artifact: Artifact,
+  path: string,
+  start: SessionSnapshot | null,
+  end: SessionSnapshot | null,
+): boolean {
+  const missing = recorded(path, start)?.exists === false;
+  // `crontab -l` fails the same way without a crontab and without permission to
+  // read it, so "missing" counts only when the end snapshot could read it. And an
+  // artifact known from a command alone says "created" of the entry, not the file.
+  if (path === 'crontab') return missing && recorded(path, end)?.exists === true;
+  return missing || (artifact.change === 'created' && artifact.source !== 'shell');
 }
 
 function changedServers(
@@ -88,10 +115,10 @@ function changedServers(
   start: SessionSnapshot | null,
   end: SessionSnapshot | null,
 ): SandboxSource['servers'] {
-  const children = (snapshot: SessionSnapshot | null): Record<string, string> =>
-    snapshot?.surface.find((entry) => pathKey(entry.path) === pathKey(path))?.children ?? {};
-  const before = children(start);
-  return Object.entries(children(end))
+  const [was, is] = [recorded(path, start), recorded(path, end)];
+  if (was === null || is === null) return null;
+  const before = was.children ?? {};
+  return Object.entries(is.children ?? {})
     .filter(([key, hash]) => !Object.hasOwn(before, key) || before[key] !== hash)
     .map(([key, hash]) => ({ key, hash }));
 }
@@ -100,7 +127,8 @@ function changedServers(
 
 /**
  * The items in one source. `before` is the file as it was when the session
- * started, when that is known: entries that are the same there are left out.
+ * started: entries that are the same there are left out. When it is null, no
+ * entry is left out, and their origin is unknown.
  */
 export function itemsIn(
   source: SandboxSource,
@@ -108,6 +136,8 @@ export function itemsIn(
   before: string | null,
   context: SelectContext,
 ): SelectedItem[] {
+  const old = source.created ? '' : before;
+  const known = old !== null || source.servers !== null;
   const make = (
     kind: SandboxItemKind,
     entry: string | null,
@@ -117,6 +147,8 @@ export function itemsIn(
     source,
     ...place(source.path, context),
     entry,
+    // A file that is one item is an artifact because the session changed it.
+    origin: entry === null || known ? 'session' : 'unknown',
     skipped: null,
     run: null,
     command: null,
@@ -137,13 +169,19 @@ export function itemsIn(
       return [make('startup-file', null, { run, command: text })];
     }
     case 'package-json':
-      return changedEntries(scriptsIn(text), before === null ? null : scriptsIn(before)).map(
+      return changedEntries(scriptsIn(text), old === null ? null : scriptsIn(old)).map(
         ([script, command]) =>
           make('package-script', script, { run: { how: 'npm', script }, command }),
       );
     case 'crontab':
-    case 'system-cron':
-      return cronEntries(text, source.format === 'system-cron').map(({ line, command, ...job }) =>
+    case 'system-cron': {
+      const entries = (from: string) => cronEntries(from, source.format === 'system-cron');
+      // Line numbers move when a line is added above, so lines are compared by what they say.
+      const added = addedValues(entries(text), old === null ? [] : entries(old), (entry) => [
+        entry.text,
+        entry.env,
+      ]);
+      return added.map(({ line, command, ...job }) =>
         make('cron', `line ${line}`, {
           command,
           run: {
@@ -153,6 +191,7 @@ export function itemsIn(
           },
         }),
       );
+    }
     case 'systemd-unit': {
       const unit = unitCommands(text, context.home);
       if (unit.commands.length === 0) {
@@ -176,8 +215,13 @@ export function itemsIn(
       return [make('launch-agent', null, { command, run: { how: 'command', script, stdin: '' } })];
     }
     case 'claude-settings':
-      return changedEntries(hooksIn(text), before === null ? null : hooksIn(before))
-        .filter(([, hook]) => !isOwnHook(hook.command, context))
+      // The number in a name moves when a hook is added above, so names are not compared.
+      return addedValues(
+        [...hooksIn(text)],
+        old === null ? [] : [...hooksIn(old)],
+        ([, hook]) => hook,
+      )
+        .filter(([, { event, handler }]) => !context.isOwnHook(event, handler))
         .map(([entry, { event, matcher, command }]) =>
           make('claude-hook', entry, {
             command,
@@ -192,7 +236,7 @@ export function itemsIn(
           }),
         );
     case 'mcp-config':
-      return changedEntries(serversIn(text), before === null ? null : serversIn(before))
+      return changedEntries(serversIn(text), old === null ? null : serversIn(old))
         .filter(
           ([key]) => source.servers === null || source.servers.some((server) => server.key === key),
         )
@@ -223,6 +267,22 @@ function changedEntries<T>(now: Map<string, T>, before: Map<string, T> | null): 
   );
 }
 
+/** What is in `now` and not in `before`, where a value that is there twice counts twice. */
+function addedValues<T>(
+  now: readonly T[],
+  before: readonly T[],
+  valueOf: (entry: T) => unknown,
+): T[] {
+  const left = new Map<string, number>();
+  const keyOf = (entry: T): string => JSON.stringify(valueOf(entry));
+  for (const entry of before) left.set(keyOf(entry), (left.get(keyOf(entry)) ?? 0) + 1);
+  return now.filter((entry) => {
+    const count = left.get(keyOf(entry)) ?? 0;
+    left.set(keyOf(entry), count - 1);
+    return count <= 0;
+  });
+}
+
 function parse(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
@@ -241,7 +301,13 @@ function scriptsIn(text: string): Map<string, string> {
   );
 }
 
-type ClaudeHook = { event: string; matcher: string | null; command: string };
+type ClaudeHook = {
+  event: string;
+  matcher: string | null;
+  command: string;
+  /** The handler as the file has it. */
+  handler: unknown;
+};
 
 /** Command hooks by a name that stays the same while other hooks come and go. */
 function hooksIn(text: string): Map<string, ClaudeHook> {
@@ -261,15 +327,11 @@ function hooksIn(text: string): Map<string, ClaudeHook> {
         const name = matcher === null || matcher === '' ? event : `${event} ${matcher}`;
         let entry = name;
         for (let n = 2; found.has(entry); n++) entry = `${name} (${n})`;
-        found.set(entry, { event, matcher, command });
+        found.set(entry, { event, matcher, command, handler: hook });
       }
     }
   }
   return found;
-}
-
-function isOwnHook(command: string, context: SelectContext): boolean {
-  return command.includes(`${context.stillwatchHome}/bin/hook.sh`);
 }
 
 type McpServer = { argv: string[]; env: Record<string, string> };

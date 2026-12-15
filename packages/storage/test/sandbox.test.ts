@@ -10,6 +10,7 @@ function run(sessionId: string, id: string, itemKey: string, startedAt: number):
     itemKey,
     path: '/home/me/app/.git/hooks/pre-push',
     state: 'same',
+    origin: 'session',
     missing: [],
     result: {
       v: SANDBOX_RESULT_VERSION,

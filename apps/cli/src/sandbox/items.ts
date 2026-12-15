@@ -4,14 +4,17 @@
  */
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, realpath } from 'node:fs/promises';
+import { CLAUDE_HOOK_EVENTS } from '@stillwatch/adapter-claude';
 import { classifyPath } from '@stillwatch/facts';
 import {
   hashMcpServers,
   matchesRecordedHash,
   readCommittedFile,
   readTrackedFiles,
+  recordedBeginning,
 } from '@stillwatch/git-tracker';
+import { isPlannedHandler, planHookEntries } from '@stillwatch/installer';
 import type { Redactor } from '@stillwatch/redaction';
 import {
   findSources,
@@ -22,11 +25,13 @@ import {
 } from '@stillwatch/sandbox';
 import {
   isWithin,
+  pathKey,
   relativeTo,
   type RepoSnapshot,
   type SandboxItemState,
   type SessionDetail,
   type SessionSnapshot,
+  stillwatchPaths,
 } from '@stillwatch/schema';
 import { findExecutable } from '../fsutil';
 import { startedFiles } from './started-files';
@@ -66,10 +71,59 @@ export type ItemsContext = {
 /** Why a file could not be read, in words that follow "it". */
 type Unread = { problem: string };
 
+type Homes = Pick<ItemsContext, 'home' | 'stillwatchHome'>;
+
+/**
+ * Reads a file that is to go into the sandbox. Dotfiles and hooks are often
+ * links, and what runs is what they lead to, so links are followed. But they
+ * are followed once, before the check: a file that can hold credentials, or
+ * that is Stillwatch's own, is refused under its real name as well, and the
+ * file that was checked is the one that is opened.
+ */
+async function readForSandbox(
+  path: string,
+  limit: number,
+  homes: Homes,
+  root: string | null,
+): Promise<Buffer | Unread> {
+  let real: string;
+  try {
+    real = await realpath(path);
+  } catch (error) {
+    return unread(error);
+  }
+  const written = { ...homes, repoRoots: root === null ? [] : [root] };
+  // The home directory can itself be behind a link.
+  const resolved = {
+    home: await realpathOrSame(homes.home),
+    stillwatchHome: await realpathOrSame(homes.stillwatchHome),
+    repoRoots: root === null ? [] : [await realpathOrSame(root)],
+  };
+  const classes = [
+    ...classifyPath(path, written).classes,
+    ...classifyPath(real, written).classes,
+    ...classifyPath(real, resolved).classes,
+  ];
+  const verb = pathKey(real) === pathKey(path) ? 'is' : 'leads to';
+  if (classes.includes('stillwatch')) return { problem: `${verb} a file of Stillwatch itself` };
+  if (classes.includes('secret')) return { problem: `${verb} a file that can hold credentials` };
+  return readRegularFile(real, limit);
+}
+
+async function realpathOrSame(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    return path;
+  }
+}
+
+/** `path` has no link in it. One that appears at its end in the meantime is not followed. */
 async function readRegularFile(path: string, limit: number): Promise<Buffer | Unread> {
   try {
-    // Dotfiles and hooks are often links, and what runs is what they point to. Never waits on a pipe.
-    const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    // Never waits on a pipe.
+    const flags = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
+    const handle = await open(path, flags);
     try {
       const info = await handle.stat();
       if (!info.isFile()) return { problem: 'is not a regular file' };
@@ -79,10 +133,14 @@ async function readRegularFile(path: string, limit: number): Promise<Buffer | Un
       await handle.close();
     }
   } catch (error) {
-    const code = error instanceof Error && 'code' in error ? error.code : null;
-    if (code === 'ENOENT' || code === 'ENOTDIR') return { problem: 'no longer exists' };
-    return { problem: code === 'EACCES' ? 'is not readable' : 'could not be read' };
+    return unread(error);
   }
+}
+
+function unread(error: unknown): Unread {
+  const code = error instanceof Error && 'code' in error ? error.code : null;
+  if (code === 'ENOENT' || code === 'ENOTDIR') return { problem: 'no longer exists' };
+  return { problem: code === 'EACCES' ? 'is not readable' : 'could not be read' };
 }
 
 async function readCrontab(env: ItemsContext['env']): Promise<Buffer | Unread> {
@@ -100,23 +158,28 @@ async function readCrontab(env: ItemsContext['env']): Promise<Buffer | Unread> {
 export async function findItems(context: ItemsContext): Promise<LeftItem[]> {
   const { detail, start, end, home, stillwatchHome, redactor } = context;
   const found: LeftItem[] = [];
+  const ownHooks = planHookEntries({
+    hookScript: stillwatchPaths(stillwatchHome).hookScript,
+    agent: 'claude-code',
+    events: CLAUDE_HOOK_EVENTS,
+  });
   for (const source of findSources(detail.artifacts, { start, end })) {
     const project = projectOf(source.path, detail, end);
     const content =
       source.path === 'crontab'
         ? await readCrontab(context.env)
-        : await readRegularFile(source.path, MAX_SOURCE_BYTES);
+        : await readForSandbox(source.path, MAX_SOURCE_BYTES, context, project);
     if (!Buffer.isBuffer(content)) {
       found.push({ ...unreadable(source, project, home), skipped: `it ${content.problem}` });
       continue;
     }
     const text = content.toString('utf8');
-    const before = await contentBefore(source.path, start);
+    const before = await contentBefore(source, content, start);
     const state = await compare(source, content, end);
     const items = itemsIn(source, text, before, {
       home,
       project,
-      stillwatchHome,
+      isOwnHook: (event, handler) => isPlannedHandler(event, handler, ownHooks),
       safeValue: (name, value) =>
         redactor.redactJson({ [name]: value }).redactions.length > 0 ? 'placeholder' : value,
     });
@@ -172,6 +235,7 @@ function unreadable(
     root: inProject === null ? 'home' : 'project',
     path: inProject ?? relativeTo(source.path, home) ?? source.path,
     entry: null,
+    origin: 'session',
     run: null,
     command: null,
     state: 'unknown',
@@ -200,13 +264,27 @@ function repoOf(
   return null;
 }
 
-/** A tracked file's content when the session started, or null when that is not known. */
-async function contentBefore(path: string, start: SessionSnapshot | null): Promise<string | null> {
+/**
+ * A source's content when the session started, or null when that is not known.
+ * Snapshots keep no content, only hashes. They still settle two cases: a
+ * crontab that only grew, and a tracked file that was as its commit has it.
+ */
+async function contentBefore(
+  { format, path }: SandboxSource,
+  content: Buffer,
+  start: SessionSnapshot | null,
+): Promise<string | null> {
+  if (format === 'crontab' || format === 'system-cron') {
+    const entry = start?.surface.find((watched) => pathKey(watched.path) === pathKey(path));
+    const hash = entry?.hash ?? null;
+    if (hash !== null) return recordedBeginning(hash, content)?.toString('utf8') ?? null;
+  }
   const repo = repoOf(path, start);
   // A file that already differed from its commit has no stored content to compare with.
-  if (repo === null || Object.hasOwn(repo.overlay, repo.rel)) return null;
-  const content = await readCommittedFile(repo.root, repo.head, repo.rel);
-  return content?.toString('utf8') ?? null;
+  if (repo?.error !== null || repo.overlayTruncated) return null;
+  if (Object.hasOwn(repo.overlay, repo.rel)) return null;
+  const committed = await readCommittedFile(repo.root, repo.head, repo.rel);
+  return committed?.toString('utf8') ?? null;
 }
 
 /** Whether a source is still what the session left. */
@@ -272,9 +350,9 @@ export type ItemInput =
 export async function readInput(
   item: LeftItem,
   project: readonly SandboxFile[],
-  context: Pick<ItemsContext, 'home' | 'stillwatchHome'>,
+  context: Homes,
 ): Promise<ItemInput> {
-  const { home, stillwatchHome } = context;
+  const { home } = context;
   const root = item.project;
   const inProject =
     item.kind !== 'cron' && item.kind !== 'launch-agent' && item.kind !== 'systemd-unit';
@@ -296,10 +374,7 @@ export async function readInput(
       for (const path of scripts) {
         if (read.has(path) || read.size > MAX_SCRIPTS) continue;
         read.add(path);
-        const content =
-          isWithin(path, stillwatchHome) || mayHoldSecrets(path, context, root)
-            ? null
-            : await readRegularFile(path, MAX_SCRIPT_BYTES);
+        const content = await readForSandbox(path, MAX_SCRIPT_BYTES, context, root);
         if (!Buffer.isBuffer(content)) {
           missing.push(path);
           continue;
@@ -322,13 +397,4 @@ export async function readInput(
     texts = next;
   }
   return { project: [...files.values()], home: inHome.filter((file) => file.path !== ''), missing };
-}
-
-function mayHoldSecrets(
-  path: string,
-  { home, stillwatchHome }: Pick<ItemsContext, 'home' | 'stillwatchHome'>,
-  root: string | null,
-): boolean {
-  const repoRoots = root === null ? [] : [root];
-  return classifyPath(path, { home, stillwatchHome, repoRoots }).classes.includes('secret');
 }

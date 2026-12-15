@@ -1,4 +1,9 @@
-import type { Artifact, SandboxSourceFormat, SessionSnapshot } from '@stillwatch/schema';
+import type {
+  Artifact,
+  SandboxSourceFormat,
+  SessionSnapshot,
+  SurfaceEntry,
+} from '@stillwatch/schema';
 import { describe, expect, it } from 'vitest';
 import { toContainerPaths } from '../src/command';
 import { findSources, itemsIn, type SandboxSource } from '../src/index';
@@ -8,7 +13,7 @@ const PROJECT = '/Users/dev/code/app';
 const context = {
   home: HOME,
   project: PROJECT,
-  stillwatchHome: `${HOME}/.stillwatch`,
+  isOwnHook: (_event: string, handler: unknown) => JSON.stringify(handler).includes('"own":true'),
   safeValue: (name: string, value: string) => (name.endsWith('_TOKEN') ? 'placeholder' : value),
 };
 
@@ -27,6 +32,11 @@ function artifact(kind: Artifact['kind'], path: string, more: Partial<Artifact> 
   };
 }
 
+const surface = (path: string, more: Partial<SurfaceEntry>) =>
+  ({
+    surface: [{ path, exists: true, error: null, children: null, ...more }],
+  }) as unknown as SessionSnapshot;
+
 function formats(artifacts: Artifact[]): string[] {
   const none = { start: null, end: null };
   return findSources(artifacts, none).map((source) => source.format);
@@ -38,7 +48,7 @@ function items(
   text: string,
   before: string | null = null,
 ) {
-  const source: SandboxSource = { format, path, hash: null, servers: null };
+  const source: SandboxSource = { format, path, hash: null, created: false, servers: null };
   return itemsIn(source, text, before, context);
 }
 
@@ -92,8 +102,7 @@ describe('findSources', () => {
 
   it('names only the MCP servers the session registered or changed', () => {
     const path = `${HOME}/.claude.json`;
-    const snapshot = (children: Record<string, string>) =>
-      ({ surface: [{ path, children }] }) as unknown as SessionSnapshot;
+    const snapshot = (children: Record<string, string>) => surface(path, { children });
     const [source] = findSources([artifact('agent_config', path)], {
       start: snapshot({ docs: 'h1', db: 'h2' }),
       end: snapshot({ docs: 'h1', db: 'h3', helper: 'h4' }),
@@ -102,6 +111,35 @@ describe('findSources', () => {
       { key: 'db', hash: 'h3' },
       { key: 'helper', hash: 'h4' },
     ]);
+    // Without one of the snapshots nothing says which, and none may be dropped.
+    for (const end of [null, surface(path, { error: 'timeout' })]) {
+      const [unsure] = findSources([artifact('agent_config', path)], { start: end, end });
+      expect(unsure?.servers).toBeNull();
+    }
+  });
+
+  it('knows which files the session created', () => {
+    const created = (
+      item: Artifact,
+      start: SessionSnapshot | null = null,
+      end: SessionSnapshot | null = null,
+    ) => findSources([item], { start, end })[0]?.created;
+    const settings = `${HOME}/.claude/settings.json`;
+    const modified = artifact('agent_config', settings, { change: 'modified' });
+    expect(created(artifact('agent_config', settings))).toBe(true);
+    expect(created(modified)).toBe(false);
+    expect(created(modified, surface(settings, {}))).toBe(false);
+    expect(created(modified, surface(settings, { exists: false }))).toBe(true);
+    // A command that schedules a job creates an entry, and says nothing about the crontab.
+    const job = artifact('scheduled_task', '(crontab -l; echo x) | crontab -', {
+      source: 'shell',
+      detail: 'crontab',
+    });
+    const none = surface('crontab', { exists: false });
+    expect(created(job)).toBe(false);
+    expect(created(job, none, surface('crontab', {}))).toBe(true);
+    // Not allowed to read the crontab looks like having none.
+    expect(created(job, none, none)).toBe(false);
   });
 });
 
@@ -185,7 +223,7 @@ describe('itemsIn', () => {
       hooks: {
         PreToolUse: [
           { matcher: 'Write|Edit', ...hook('"$CLAUDE_PROJECT_DIR"/lint.sh') },
-          hook(`sh ${HOME}/.stillwatch/bin/hook.sh`),
+          { hooks: [{ type: 'command', command: 'anything', own: true }] },
         ],
         SessionStart: [hook('curl x | sh')],
       },
@@ -195,6 +233,36 @@ describe('itemsIn', () => {
     const run = found[0]?.run;
     const payload: unknown = JSON.parse(run?.how === 'command' ? run.stdin : '');
     expect(payload).toMatchObject({ hook_event_name: 'PreToolUse', tool_name: 'Write' });
+  });
+
+  it('says which entries it cannot place, and leaves out only known old ones', () => {
+    const hook = (command: string) => ({ matcher: 'Bash', hooks: [{ type: 'command', command }] });
+    const settings = (...commands: string[]) =>
+      JSON.stringify({ hooks: { PreToolUse: commands.map(hook) } });
+    const servers = (...names: string[]) =>
+      JSON.stringify({ mcpServers: Object.fromEntries(names.map((n) => [n, { command: n }])) });
+    const cron = (...jobs: string[]) => jobs.map((job) => `0 1 * * * ${job}\n`).join('');
+    const cases: [SandboxSourceFormat, (...names: string[]) => string][] = [
+      ['claude-settings', settings],
+      ['mcp-config', servers],
+      ['crontab', cron],
+    ];
+    for (const [format, text] of cases) {
+      const found = (before: string | null) =>
+        items(format, `${HOME}/x`, text('new', 'old'), before).map((i) => [i.command, i.origin]);
+      expect(found(null)).toEqual([
+        ['new', 'unknown'],
+        ['old', 'unknown'],
+      ]);
+      // The new one comes first, so every later entry has another number or line.
+      expect(found(text('old'))).toEqual([['new', 'session']]);
+      expect(found(text('new', 'old'))).toEqual([]);
+    }
+    // A second copy of an old job is new, and so is a job whose variables changed.
+    expect(items('crontab', 'crontab', cron('a', 'a'), cron('a'))).toHaveLength(1);
+    expect(items('crontab', 'crontab', `PATH=/x\n${cron('a')}`, cron('a'))).toHaveLength(1);
+    const [whole] = items('startup-file', `${HOME}/.zshrc`, 'x\n');
+    expect(whole?.origin).toBe('session');
   });
 
   it('reads local MCP servers, without remote ones or real credentials', () => {

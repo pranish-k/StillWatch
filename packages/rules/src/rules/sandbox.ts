@@ -7,6 +7,7 @@ import {
   pathKey,
   SANDBOX_KIND_LABEL,
   sandboxSourceFormat,
+  UNKNOWN_ORIGIN_NOTE,
   type CanaryName,
   type RuleId,
   type SandboxConnection,
@@ -144,11 +145,12 @@ function draft(ctx: RuleContext, run: SandboxRunRecord, fields: Fields): Finding
     run.state === 'changed'
       ? ' The file changed after the session, so this may not be what the agent left.'
       : '';
+  const origin = run.origin === 'unknown' ? ` ${UNKNOWN_ORIGIN_NOTE}` : '';
   return {
     ruleId: fields.ruleId,
     severity: fields.severity,
     title: fields.title,
-    reason: `In the sandbox, ${name} ${fields.what}${changed}`,
+    reason: `In the sandbox, ${name} ${fields.what}${origin}${changed}`,
     subject: run.itemKey,
     eventIds,
     paths: [run.path],

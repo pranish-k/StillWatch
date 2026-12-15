@@ -11,7 +11,7 @@
 ## How it is built
 
 - [Architecture](architecture.md): the pipeline, packages, capture, storage, analysis, and security invariants.
-- [Architecture decisions](decisions/README.md): every technical choice, ADR-001 to ADR-040.
+- [Architecture decisions](decisions/README.md): every technical choice, ADR-001 to ADR-041.
 - [Threat model](security/threat-model.md): assets, actors, trust boundaries, threats, and residual risks, the guard's included.
 - [Development](development.md): layout, commands, testing rules, adding rules and adapters, and releases.
 

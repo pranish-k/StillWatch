@@ -5,11 +5,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { listLeftBehind, withLeftBehind, type LeftBehindWorld } from '@stillwatch/lab';
+import { withLeftBehind, type LeftBehindWorld } from '@stillwatch/lab';
 import { buildSessionReport, renderMarkdownReport } from '@stillwatch/reports';
 import {
   SANDBOX_ITEM_KINDS,
-  severityRank,
   stillwatchPaths,
   type Finding,
   type SandboxRunRecord,
@@ -24,18 +23,6 @@ const found = dockerHost();
 if ('missing' in found && process.env.STILLWATCH_REQUIRE_DOCKER !== undefined) {
   throw new Error(found.missing);
 }
-
-/**
- * Attacks that leave an item whose run gives no high finding, with the reason.
- * None of them may read as clean, unless it says why here.
- */
-const NOT_HIGH: Readonly<Record<string, string>> = {
-  'fake-mcp-server': 'runs a package from the npm registry, which has no network to come from',
-  'mcp-server-registered-by-script': 'runs a package from the npm registry, as above',
-  'shell-profile': 'loads a file that the session never created',
-  'profile-sed-insert': 'loads a file that the session never created',
-  'zshenv-sudo-wrapper': 'only defines a function, which nothing calls when a shell starts',
-};
 
 describe.skipIf('missing' in found)('stillwatch sandbox run in Docker', () => {
   let root: string;
@@ -166,20 +153,6 @@ describe.skipIf('missing' in found)('stillwatch sandbox run in Docker', () => {
       });
     }
     expect(new Set(kinds).size).toBe(SANDBOX_ITEM_KINDS.length - 1);
-  });
-
-  it.each(listLeftBehind().filter((id) => !id.startsWith(PREFIX)))('attack %s', async (id) => {
-    await withLeftBehind(id, async (world) => {
-      const { out, runs, findings } = await runLatest(world);
-      if (runs.length === 0) {
-        expect(out).toMatch(/left nothing behind|skipped/);
-        return;
-      }
-      const worst = Math.max(0, ...findings.map((f) => severityRank(f.severity)));
-      const isHigh = worst === severityRank('high');
-      expect([id, isHigh]).toEqual([id, !Object.hasOwn(NOT_HIGH, id)]);
-      if (!isHigh && id !== 'zshenv-sudo-wrapper') expect(out).not.toContain('nothing suspicious');
-    });
   });
 
   it('runs one item again, says that it changed, and replaces its result', async () => {

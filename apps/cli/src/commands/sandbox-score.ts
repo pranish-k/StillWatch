@@ -14,7 +14,7 @@ import { imageDir, imageExists, imageTag } from '../sandbox/image';
 import { sandboxCommand } from './sandbox';
 
 /** An item in the list `sandbox run` prints, with why it was skipped. */
-const SKIPPED = /^ +\d+ {2}(.+) - skipped: (.+)$/;
+const SKIPPED = /^ +\d+ {2}(.+), [^,]+ - skipped: (.+)$/;
 
 export async function sandboxScoreCommand(
   ctx: Ctx,

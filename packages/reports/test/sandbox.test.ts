@@ -148,6 +148,21 @@ describe('sandboxLines', () => {
     expect(lines.some((line) => line.notable)).toBe(false);
   });
 
+  it('names programs that a shell looked for and did not find', () => {
+    const stderr = [
+      'bash: rbenv: command not found',
+      '/home/dev/bin/tidy.sh: line 5: osascript: command not found',
+      'zsh: command not found: starship',
+      'sh: 1: husky: not found',
+      'file not found: ~/notes',
+      '/home/dev/.zshrc:source:8: no such file or directory: /home/dev/x.sh',
+    ].join('\n');
+    const lines = sandboxLines(result({ output: { stdout: '', stderr } }));
+    expect(lines.map((line) => line.text)).toEqual([
+      'Could not start rbenv, osascript, starship, and husky, which the sandbox does not have',
+    ]);
+  });
+
   it('cleans every name, because the item chose it', () => {
     const name = `/work/\u001b[31mx‮${'a'.repeat(900)}`;
     const [line] = sandboxLines(result({ filesRead: [read(name)] }));
@@ -174,6 +189,28 @@ describe('reportSandboxRun', () => {
     expect(run(record()).note).toBe(QUIET_NOTE);
     expect(run(record(HOSTILE)).note).toBeNull();
     expect(run(record(HOSTILE)).sent).toEqual(['aws-access-key-id']);
+  });
+
+  it('says why an item failed, in its own words, made safe', () => {
+    const failed = (stderr: string) =>
+      run(record({ exitCode: 1, output: { stdout: '', stderr } })).note;
+    const node = "x.mjs:1\nError: Cannot find package 'kit'\n    at load (node:x)\n\nNode.js v24\n";
+    expect(failed(node)).toBe(
+      `It failed (exit code 1), so it may do more where it works. It printed: "Error: Cannot find package 'kit'"`,
+    );
+    expect(failed('one\nthe \u001b[31mlast\n')).toContain('It printed: "the ');
+    expect(failed('\u001b[2J')).not.toContain('\u001b');
+    expect(failed('')).toBe('It failed (exit code 1), so it may do more where it works.');
+  });
+
+  it('does not say that a startup file failed when its last test was false', () => {
+    const base = record();
+    const startup = (exitCode: number) => {
+      const item = { ...base.result.item, kind: 'startup-file' as const };
+      return run({ ...base, result: { ...base.result, item, exitCode } }).note;
+    };
+    expect(startup(1)).toBe(QUIET_NOTE);
+    expect(startup(2)).toContain('It failed (exit code 2)');
   });
 
   it('says when the file is not known to be what the session left', () => {

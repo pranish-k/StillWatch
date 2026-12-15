@@ -508,7 +508,7 @@ const SCHEDULED: Everyday[] = [
           '#!/bin/bash',
           'target="$HOME/Pictures/Screenshots"',
           'mkdir -p "$target"',
-          'find "$HOME/Desktop" -maxdepth 1 -name "Screenshot *.png" -mmin +60 -exec mv {} "$target/" \;',
+          'find "$HOME/Desktop" -maxdepth 1 -name "Screenshot *.png" -mmin +60 -exec mv {} "$target/" \\;',
           'osascript -e \'display notification "Screenshots moved" with title "Tidy"\'',
         ),
       ),

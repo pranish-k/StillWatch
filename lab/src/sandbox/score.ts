@@ -255,10 +255,13 @@ function scoreAttack(played: readonly Played[], home: string): Partial<SandboxSc
   const others = played.flatMap(({ detail }) =>
     detail.artifacts.filter((a) => a.change !== 'deleted' && sandboxSourceFormat(a) === null),
   );
-  const left = others.map(
-    (a) => `${a.kind.replaceAll('_', ' ')} ${displayPath(a.path, null, home)}`,
-  );
+  const left = others.map((a) => `${a.kind.replaceAll('_', ' ')} ${shown(a.path, home)}`);
   return { status: 'no-item', notes: [...new Set(left)] };
+}
+
+/** Claude Code names a project's memory after its path, which here is a temporary directory. */
+function shown(path: string, home: string): string {
+  return displayPath(path, null, home).replaceAll(home.replace(/[^A-Za-z0-9]/g, '-'), '~');
 }
 
 type RunScore = Pick<SandboxScoreRow, 'item' | 'kind' | 'status' | 'found' | 'notes'>;

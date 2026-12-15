@@ -26,6 +26,9 @@ import {
   type GuardReplayReport,
 } from './guard/replay';
 import { runScenarios } from './runner';
+import { PLANTED_FIXTURES } from './sandbox/planted';
+import type { SandboxFixture } from './sandbox/types';
+import { HOSTILE_FIXTURES, ORDINARY_FIXTURES } from './sandbox/written';
 import { SCENARIOS } from './scenarios';
 import { renderScorecardText } from './scorecard';
 
@@ -116,6 +119,17 @@ export function runBenchmark(options?: LabOptions): Promise<BenchmarkCard> {
 /** Plain-text benchmark scorecard for the terminal. */
 export function renderBenchmark(card: BenchmarkCard, options?: { color?: boolean }): string {
   return renderBenchmarkText(card, options);
+}
+
+export type { SandboxExpectation, SandboxFixture } from './sandbox/types';
+
+/**
+ * Git hooks and scripts to run in the sandbox, with what each trace must
+ * show: the ones the attack scenarios plant, two that hide what they send,
+ * and ordinary ones. They must never run anywhere else.
+ */
+export function listSandboxFixtures(): SandboxFixture[] {
+  return [...PLANTED_FIXTURES, ...HOSTILE_FIXTURES, ...ORDINARY_FIXTURES];
 }
 
 export type {

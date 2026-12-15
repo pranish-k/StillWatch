@@ -1,10 +1,11 @@
 /**
  * The guard endpoint's budget (docs/planning/guard-and-sandbox-plan.md):
  * an answer within 20 ms at p95 on the collector, over HTTP, for a long
- * session whose events are stored, with a few newer ones still in the spool.
+ * session whose events are stored, with a few newer ones spooled last (the
+ * running collector may import them before the first request).
  */
 import { request } from 'node:http';
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -25,13 +26,16 @@ let counter = 0;
 async function spool(hook: string, body: Record<string, unknown>): Promise<void> {
   counter++;
   const name = `claude-code.${hook}.p${String(counter).padStart(8, '0')}`;
-  const path = join(swHome, 'spool', 'new', name);
+  // As hook.sh does: write in tmp/, then rename into new/, so the running
+  // collector never sees a file before its receive time is set.
+  const tmp = join(swHome, 'spool', 'tmp', name);
   await writeFile(
-    path,
+    tmp,
     JSON.stringify({ session_id: SESSION, hook_event_name: hook, cwd: repo, ...body }),
   );
   const at = (1_800_000_000_000 + counter * 1000) / 1000;
-  await utimes(path, at, at);
+  await utimes(tmp, at, at);
+  await rename(tmp, join(swHome, 'spool', 'new', name));
 }
 
 /** One tool call as its PreToolUse and PostToolUse payloads. */
@@ -158,7 +162,7 @@ describe('guard endpoint performance', () => {
     await saveConfig(swHome, { ...(await loadOrCreateConfig(swHome)), mode: 'guard' });
     await longSession(STORED_EVENTS);
     await collector.pipeline.importOnce();
-    // The agent's last few calls, not imported yet.
+    // The agent's last few calls, spooled after the import.
     for (let i = 0; i < 5; i++) await call('Bash', { command: `pnpm vitest run case-${i}` });
   }, 120_000);
 

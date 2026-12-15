@@ -166,13 +166,19 @@ The npm package is `apps/cli`, published as `stillwatch` ([ADR-031](decisions/RE
    Packing fails if the build is missing the CLI bundle, the dashboard, the sandbox image's files, or `THIRD_PARTY_NOTICES.md`.
 3. Test the tarball in a sandbox with a temporary `HOME`, npm prefix, and npm cache, and a free `port` in the sandbox `config.json`: `npx <tarball> install`, delete the npm cache, and check that a hook event still starts the collector.
 4. Merge the new version to `main`.
+   This publishes nothing.
+5. On GitHub, open Actions, choose the CI workflow, choose "Run workflow", keep the branch `main`, and start it.
 
-CI does the rest ([ADR-037](decisions/README.md#adr-037-a-new-version-on-main-publishes-itself)).
-When every check passes and npm does not have the version yet, it packs the CLI, publishes it to npm with provenance, and creates the GitHub release with its tag.
-A push that leaves the version alone publishes nothing.
+Only that last step publishes ([ADR-042](decisions/README.md#adr-042-a-release-starts-only-by-hand)).
+The run releases the newest commit on `main`.
+When every check passes, the Docker job included, it packs the CLI, publishes it to npm with provenance, and creates the GitHub release with its tag.
+On any other branch, "Run workflow" only runs the checks.
 
-If a step fails, fix the cause and choose "Re-run failed jobs" on that run.
-npm never accepts the same version twice, so a broken release needs a new version.
+npm never accepts the same version twice, also when the first one was removed.
+If npm has or had the version, the run fails at "Stop if npm already had this version", says so, and publishes nothing.
+A broken release needs a new version too.
+If another step fails for a temporary reason, such as a network error, choose "Re-run failed jobs" on that run.
+If the fix needs a commit, merge it and start a new run.
 
 ### One-time setup
 
@@ -193,6 +199,6 @@ Review every new development dependency before adding it.
 
 CI runs on every push to `main` and every pull request, on Ubuntu and macOS with Node 22, 24, and 26.
 It runs the format check and lint once, then typecheck, tests, the build, and a smoke test of the bundled CLI.
-A separate job on Ubuntu tests the sandbox and the packed CLI in Docker and prints the sandbox score; publishing does not wait for it.
-On `main` CI also publishes new versions; see [Publishing](#publishing).
+A separate job on Ubuntu tests the sandbox and the packed CLI in Docker and prints the sandbox score.
+A push or a pull request never publishes; a release is started by hand, and waits for all of these jobs (see [Publishing](#publishing)).
 Actions are pinned to commit hashes.

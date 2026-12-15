@@ -4,13 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Started by hand on main, this releases the version in apps/cli/package.json (ADR-042).
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # A run on main may be publishing, so only pull request runs are cancelled.
+  # The event is part of the group, so a push to main never replaces a release that is waiting.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A run started by hand may be publishing, so only pull request runs are cancelled.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -46,7 +49,7 @@ jobs:
           pnpm --filter stillwatch pack --pack-destination "$RUNNER_TEMP"
           npx --yes --package "$(ls "$RUNNER_TEMP"/stillwatch-*.tgz)" stillwatch --version
 
-  # Runs planted scripts in real containers. No release job needs it, so it cannot hold one up.
+  # Runs planted scripts in real containers, and the packed CLI. A release waits for it.
   sandbox:
     name: Sandbox (Docker)
     runs-on: ubuntu-latest
@@ -69,23 +72,25 @@ jobs:
         if: always()
         run: cat tmp/sandbox-scorecard.txt
 
-  # A push to main whose version is not on npm yet becomes a release (ADR-037).
+  # The three release jobs run only when a person starts this workflow on main
+  # (ADR-042). Each one has the condition itself, so none depends on another for it.
   # Building and publishing are separate jobs, so no build tool or dependency
   # ever runs in the job that is allowed to publish.
   package:
     name: Package a new version
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: check
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [check, sandbox]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
-      new: ${{ steps.version.outputs.new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check whether this version is on npm
+      # npm never takes the same version twice, also after it was removed. A removed
+      # version is gone from "versions" but stays in "time", so both are read.
+      - name: Stop if npm already had this version
         id: version
         run: |
           version=$(node -p "require('./apps/cli/package.json').version")
@@ -93,27 +98,28 @@ jobs:
             echo "::error::Unexpected version: $version"
             exit 1
           fi
-          status=$(curl --silent --show-error --retry 3 --output /dev/null \
-            --write-out '%{http_code}' "https://registry.npmjs.org/stillwatch/$version")
-          case $status in
-            200) new=false ;;
-            404) new=true ;;
-            *) echo "::error::npm answered $status for version $version"; exit 1 ;;
-          esac
+          curl --fail --silent --show-error --retry 3 --output "$RUNNER_TEMP/npm.json" \
+            https://registry.npmjs.org/stillwatch
+          known=$(jq --raw-output --arg version "$version" '
+            if (.versions | type) != "object" or (.time | type) != "object" then error("unexpected answer from npm")
+            elif .versions | has($version) then "is already on npm"
+            elif .time | has($version) then "was on npm before and was removed, and npm never takes a version twice"
+            else "" end' "$RUNNER_TEMP/npm.json")
+          if [[ -n $known ]]; then
+            message="Nothing was published: stillwatch $version $known. Set a new version in apps/cli/package.json."
+            echo "::error::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "Version $version, not on npm yet: $new" >> "$GITHUB_STEP_SUMMARY"
+          echo "Releasing stillwatch $version, which npm never had." >> "$GITHUB_STEP_SUMMARY"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.version.outputs.new == 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: steps.version.outputs.new == 'true'
         with:
           node-version: 24
       - name: Build and pack
-        if: steps.version.outputs.new == 'true'
         run: pnpm install --frozen-lockfile && pnpm pack:cli
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.version.outputs.new == 'true'
         with:
           name: npm-package
           path: stillwatch-${{ steps.version.outputs.version }}.tgz
@@ -121,7 +127,7 @@ jobs:
 
   publish:
     name: Publish to npm
-    if: needs.package.outputs.new == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -144,6 +150,7 @@ jobs:
 
   release:
     name: Create the GitHub release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: [package, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10

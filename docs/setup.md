@@ -106,8 +106,9 @@ Add `--json` for scripts.
 stillwatch open
 ```
 
-This starts the collector if needed and opens the dashboard at `http://127.0.0.1:7391` with a single-use login link that is valid for 120 seconds.
-Pass `--no-browser` to skip opening a browser.
+This starts the collector if needed and opens the dashboard at `http://127.0.0.1:7391` in your default browser, with a single-use login link that is valid for 120 seconds.
+To sign in with another browser, pass `--no-browser`: it prints the link instead of opening it.
+Opening a used or expired link in a browser that is already signed in keeps you signed in.
 
 The dashboard has three pages.
 

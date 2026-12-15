@@ -130,15 +130,27 @@ async function promptOnTerminal(question: string): Promise<string> {
   }
 }
 
-function openUrlWith(platform: NodeJS.Platform, url: string): Promise<void> {
+/** How long an opener may take to fail; one still running after this has started a browser. */
+const OPENER_FAILURE_MS = 2_000;
+
+/** Opens `url` in the default browser. Rejects when the opener is missing or reports a failure. */
+export function openUrlWith(platform: NodeJS.Platform, url: string): Promise<void> {
   const command = platform === 'darwin' ? 'open' : platform === 'linux' ? 'xdg-open' : null;
   if (command === null) return Promise.reject(new Error(`no browser opener for ${platform}`));
   return new Promise((resolve, reject) => {
     const child = spawn(command, [url], { detached: true, stdio: 'ignore' });
-    child.once('error', reject);
-    child.once('spawn', () => {
+    const timer = setTimeout(() => {
       child.unref();
       resolve();
+    }, OPENER_FAILURE_MS);
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(`${command} failed`));
     });
   });
 }

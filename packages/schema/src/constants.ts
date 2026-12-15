@@ -4,7 +4,7 @@
  */
 
 /** Version of `EventFacts` produced by `@stillwatch/facts`. */
-export const FACTS_VERSION = 3;
+export const FACTS_VERSION = 4;
 /** Version of the analysis output produced by `@stillwatch/rules`. */
 export const ANALYSIS_VERSION = 4;
 /** Version of `SessionReport` produced by `@stillwatch/reports`. */

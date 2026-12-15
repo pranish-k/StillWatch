@@ -20,12 +20,19 @@ export type Word = {
   subst: number[];
   /** True when any part of the word was quoted or escaped. */
   quoted: boolean;
+  /**
+   * True when an earlier command on the line gave HOME another value, so `~`,
+   * `$HOME`, and `${HOME}` in this word no longer name the user's home.
+   */
+  homeChanged: boolean;
 };
 
 export type Redirect = {
   /** Operator with any file descriptor prefix, e.g. ">", "2>>", ">&", "<<". */
   op: string;
   target: Word;
+  /** The body of a `<<` or `<<-` heredoc, read after its line ends; null for other redirects. */
+  body: string | null;
 };
 
 export type ParsedCommand = {
@@ -52,6 +59,7 @@ export function deriveWord(from: Word, value: string): Word {
     literalTilde: false,
     subst: from.subst,
     quoted: from.quoted,
+    homeChanged: from.homeChanged,
   };
 }
 
@@ -65,5 +73,6 @@ export function literalWord(value: string): Word {
     literalTilde: false,
     subst: [],
     quoted: false,
+    homeChanged: false,
   };
 }

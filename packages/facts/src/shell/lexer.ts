@@ -3,7 +3,7 @@
  * Every scan moves forward; nested substitutions recurse through the list
  * parser up to MAX_SHELL_DEPTH and are skipped linearly beyond it.
  */
-import type { ParsedCommand, Word } from './types';
+import type { ParsedCommand, Redirect, Word } from './types';
 
 /** Deepest nesting of $(...), backticks, <(...), and sh -c strings that is parsed. */
 export const MAX_SHELL_DEPTH = 8;
@@ -12,9 +12,12 @@ export type Shared = {
   out: ParsedCommand[];
   truncated: boolean;
   home: string;
+  /** An earlier command gave HOME another value; see `Word.homeChanged`. */
+  homeChanged: boolean;
 };
 
-export type Heredoc = { delim: string; stripTabs: boolean };
+/** A heredoc whose body follows the current line; the body is stored on `redirect`. */
+export type Heredoc = { delim: string; stripTabs: boolean; redirect: Redirect };
 
 /** Parses a nested list (a substitution body) from the lexer's current position. */
 export type NestedParser = (lexer: Lexer, depth: number, cwd: string | null) => void;
@@ -85,6 +88,7 @@ export class Lexer {
   readHeredocBodies(): void {
     const s = this.src;
     for (const doc of this.heredocs) {
+      const body: string[] = [];
       while (this.pos < s.length) {
         const nl = s.indexOf('\n', this.pos);
         const lineEnd = nl === -1 ? s.length : nl;
@@ -93,7 +97,9 @@ export class Lexer {
         if (line.endsWith('\r')) line = line.slice(0, -1);
         if (doc.stripTabs) line = line.replace(/^\t+/, '');
         if (line === doc.delim) break;
+        body.push(line);
       }
+      doc.redirect.body = body.join('\n');
     }
     this.heredocs.length = 0;
   }
@@ -227,6 +233,7 @@ export class Lexer {
       literalTilde: w.value.startsWith('~') && !w.leadTilde,
       subst: w.subst,
       quoted: w.quoted,
+      homeChanged: this.shared.homeChanged,
     };
   }
 

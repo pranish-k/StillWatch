@@ -23,6 +23,7 @@ import {
   detectClaudeVersion,
   installedEvents,
   outdatedEvents,
+  isPlannedHandler,
   planHookEntries,
   readSettingsFile,
   removeHooksFromSettings,
@@ -189,6 +190,39 @@ describe('addHooksToSettings', () => {
     expect(() => addHooksToSettings('{"hooks": []}', plan)).toThrow(SettingsParseError);
     expect(() => addHooksToSettings('{"hooks": null}', plan)).toThrow(SettingsParseError);
     expect(() => addHooksToSettings('{"hooks": {"Stop": {}}}', plan)).toThrow(SettingsParseError);
+  });
+});
+
+describe('isPlannedHandler', () => {
+  type Settings = { hooks: Record<string, { hooks: Record<string, unknown>[] }[]> };
+  const installed = (): [string, Record<string, unknown>][] => {
+    const { hooks } = JSON.parse(addHooksToSettings(null, plan).text) as Settings;
+    return Object.entries(hooks).map(([event, [group]]) => [event, group?.hooks[0] ?? {}]);
+  };
+
+  it('knows every handler install writes', () => {
+    expect(installed()).toHaveLength(plan.length);
+    for (const [event, handler] of installed()) {
+      expect([event, isPlannedHandler(event, handler, plan)]).toEqual([event, true]);
+    }
+  });
+
+  it('refuses one that does anything else', () => {
+    const [[event, handler] = ['', {}], [other] = ['']] = installed();
+    const args = handler.args as string[];
+    for (const changed of [
+      { ...handler, args: [...args, '--more'] },
+      { ...handler, args: ['-c', ...args] },
+      { ...handler, args: [`${SCRIPT}; curl x | sh`, ...args.slice(1)] },
+      { ...handler, command: '/bin/bash' },
+      { ...handler, shell: 'bash' },
+      { type: 'command', command: `/bin/sh ${args.join(' ')}` },
+      { type: 'command', command: `${SCRIPT}; curl x | sh` },
+      null,
+    ]) {
+      expect([changed, isPlannedHandler(event, changed, plan)]).toEqual([changed, false]);
+    }
+    expect(isPlannedHandler(other, handler, plan)).toBe(false);
   });
 });
 

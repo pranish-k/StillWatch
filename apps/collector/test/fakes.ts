@@ -12,6 +12,7 @@ import {
   type GuardDecisionRecord,
   type HookInstallStatus,
   type NormalizedEvent,
+  type SandboxRunRecord,
   type SessionGuard,
   type SessionRecord,
   type SessionSnapshot,
@@ -44,6 +45,7 @@ export class FakeStore implements Store {
   guardDecisions: GuardDecisionRecord[] = [];
   modes: { sessionId: string; mode: StillwatchMode; at: number }[] = [];
   guardChecks: { sessionId: string; toolUseId: string; at: number }[] = [];
+  sandboxRuns: SandboxRunRecord[] = [];
   failGuardWrite = false;
   private seq = 0;
 
@@ -117,6 +119,12 @@ export class FakeStore implements Store {
     if (!this.guardChecks.some((c) => c.sessionId === sessionId && c.toolUseId === toolUseId)) {
       this.guardChecks.push({ sessionId, toolUseId, at });
     }
+  }
+  saveSandboxRuns(records: readonly SandboxRunRecord[]): void {
+    this.sandboxRuns.push(...records);
+  }
+  getSandboxRuns(sessionId: string): SandboxRunRecord[] {
+    return this.sandboxRuns.filter((run) => run.sessionId === sessionId);
   }
   getGuardChecks(sessionId: string): string[] {
     return this.guardChecks.filter((c) => c.sessionId === sessionId).map((c) => c.toolUseId);

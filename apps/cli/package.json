@@ -42,6 +42,7 @@
   "devDependencies": {
     "@stillwatch/adapter-claude": "workspace:*",
     "@stillwatch/collector": "workspace:*",
+    "@stillwatch/facts": "workspace:*",
     "@stillwatch/git-tracker": "workspace:*",
     "@stillwatch/installer": "workspace:*",
     "@stillwatch/lab": "workspace:*",

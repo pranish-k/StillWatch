@@ -116,6 +116,8 @@ export function fakeStore(overrides: Partial<Store> = {}): Store {
     insertEvents: unexpected('insertEvents'),
     saveSnapshot: unexpected('saveSnapshot'),
     getSnapshot: unexpected('getSnapshot'),
+    saveSandboxRuns: unexpected('saveSandboxRuns'),
+    getSandboxRuns: unexpected('getSandboxRuns'),
     addGap: unexpected('addGap'),
     getGaps: unexpected('getGaps'),
     readSessionEventsAfter: unexpected('readSessionEventsAfter'),
@@ -196,6 +198,7 @@ export function fakeDetail(id: string): SessionDetail {
     stats: null,
     lastAssistantMessage: null,
     guard: { modes: [], decisions: [] },
+    sandboxRuns: [],
   };
 }
 

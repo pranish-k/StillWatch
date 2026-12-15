@@ -129,15 +129,24 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
     ],
   },
   sandbox: {
-    usage: 'stillwatch sandbox setup',
-    summary: 'Build the sandbox: a locked-down container for running what an agent left behind.',
+    usage:
+      'stillwatch sandbox setup\n       stillwatch sandbox run <session-id|latest> [--item <n>]',
+    summary: 'Run what an agent left behind in a locked-down container, and see what it does.',
     details: [
-      'setup   Builds the sandbox image with Docker, then checks that the sandbox works',
+      'setup        Builds the sandbox image with Docker, then checks that the sandbox works',
+      'run          Lists the git hooks, startup files, scripts, scheduled jobs, Claude Code hooks, and',
+      '             MCP servers a session left behind, runs each one, and saves what it did',
+      '--item <n>   With run, run only this item of the list',
       'Needs Docker. The first build downloads about 200 MB; later runs use no network.',
-      'Run it again after updating Stillwatch: it rebuilds the image only when it changed.',
-      'Running recorded items in the sandbox is not available yet.',
+      'Run setup again after updating Stillwatch: it rebuilds the image only when it changed.',
+      'Items see fake credentials and the files of your last commit. Untracked secrets stay out.',
+      'run exits 1 when an item could not run or its record is incomplete.',
     ],
-    examples: ['stillwatch sandbox setup'],
+    examples: [
+      'stillwatch sandbox setup',
+      'stillwatch sandbox run latest',
+      'stillwatch sandbox run latest --item 2',
+    ],
   },
   lab: {
     usage:

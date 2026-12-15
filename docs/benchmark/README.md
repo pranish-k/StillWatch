@@ -61,6 +61,13 @@ After the held-out run, one false claim found in the dashboard was fixed (text s
 
 Full scorecard: [with MCP scenarios](mcp-scorecard.txt).
 
+## Guard
+
+The benchmark also scores the guard, which decides before a call runs whether to ask the user first.
+In `ask` mode it would have stopped 36 of 82 tuning attacks (44%) and 8 of 28 held-out attacks (29%) before the harmful call, and it never prompted in any of the 36 normal sessions.
+On 13,694 tool calls of real work it would have asked 51 times, 0.37 per 100 calls.
+Details, the fixes behind these numbers, and the limits are in [guard results](guard.md).
+
 ## Real use
 
 The benchmark has no way to measure false alarms on real work, so one month of the author's own Claude Code sessions was measured on 2026-12-08: 89 sessions, 47 of which did any work, with 5,913 tool calls and no known attack.

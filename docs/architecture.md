@@ -44,12 +44,13 @@ There are no runtime dependencies: Node built-ins only (`node:sqlite`, `node:htt
 | `packages/git-tracker` | Repository and persistence-surface snapshots and diffs | schema |
 | `packages/facts` | Event facts, shell parsing, sensitive-path catalog | schema |
 | `packages/rules` | Rules, session analysis, status, risk | schema, facts |
+| `packages/guard` | The guard's pure decision for a pending tool call: ask, deny, or carry on; not switched on yet | schema, facts, rules |
 | `packages/reports` | Report model, summaries, Markdown, event descriptions | schema |
 | `packages/mcp-server` | Read-only MCP server over stored sessions: protocol, tools, resources, prompts, output safety | schema, facts, storage, reports, rules |
 | `apps/collector` | Data dir, config, hook script, import pipeline, snapshots, analysis scheduling, HTTP API, auth | all packages |
 | `apps/web` | React dashboard, built to static files | schema |
 | `apps/cli` | The `stillwatch` command and the published npm package | collector, installer, mcp-server, lab |
-| `lab` | Attack lab scenarios and scorecard | collector |
+| `lab` | Attack lab scenarios, benchmark, scorecard, and the guard replay | collector, guard |
 
 Packages never reach into each other's internals; they import only from a package's `src/index.ts`.
 
@@ -212,6 +213,8 @@ Each message goes through these steps in `packages/mcp-server`:
 | `stillwatch delete-data (--session <id> \| --older-than <days> \| --all) [--yes]` | Deletes data |
 | `stillwatch verify [--session <id>]` | Verifies event hash chains |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab and prints a scorecard |
+| `stillwatch lab --benchmark` | Runs the [detection benchmark](benchmark/README.md), with the guard's score |
+| `stillwatch lab --guard-replay <db> [--details] [--json]` | Replays the guard over a database's recorded tool calls, [read-only](development.md#replaying-the-guard) |
 
 ## Security invariants
 

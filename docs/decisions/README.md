@@ -607,6 +607,30 @@ Staged publishing, where a person approves each release with two-factor authenti
 **Cost:** Whoever can push to `main` can publish, so the GitHub account is now as sensitive as the npm one.
 Sandbox testing of the tarball must happen before the merge, because nothing stops for it afterwards.
 
+### ADR-038: The guard follows where data goes on a command line
+
+**Decision:** Before it says a secret or a host leaves the computer, the guard follows the data through the parsed command line.
+
+- A redacted secret counts as sent only when it reaches a network command: in its arguments, through a pipe into it, through a variable or command substitution, through a file the network command names, or from a place the parse cannot attribute.
+- A host counts as contacted only by the same test, so a URL inside a script's text or a file being written is not a contacted host.
+- A fetch tool's plain page URL cannot carry a secret: only credentials in the URL, or something that looks encoded in its path, query, or fragment, counts.
+- `packages/facts` keeps heredoc bodies on their redirects and gives each command its program name, so the guard needs no parser of its own.
+- After a command line gives `HOME` another value, `~` and `$HOME` no longer resolve to the user's home.
+  Facts are computed again (`FACTS_VERSION` 4).
+- An AppleScript is a login item only when it makes one.
+
+**Why:** Replayed over 13,694 real tool calls, the guard refused 8 calls in `strict` mode, and 3 of them sent nothing: the secret went to a local command while another command on the same line used the network.
+Two more changed a copy of Stillwatch's files under another `HOME`, reported as tampering with the real one.
+Fetching plain pages after reading a secret asked 62 times.
+After these changes the guard asks 0.37 times per 100 calls, its benchmark scores did not drop, and no detection result changed.
+
+**Alternatives:** A list of safe programs would be shorter, but every new tool would be a false refusal or a hole.
+Matching hosts in the whole command line, as before, is simpler and catches a host hidden in text, but asks about every test fixture and note that names a URL.
+Running the command in a sandbox to see what it sends is the plan's second part, and much more work.
+
+**Cost:** The guard reads only the command line, so an interpreter that receives a secret in its script can still send it unseen, and a fetch can carry a short secret in a plain-looking URL.
+Facts are computed at import, so sessions recorded earlier keep their old facts in analysis; only the replay extracts them again.
+
 ## Decisions to make later
 
 | Topic | Revisit when |

@@ -43,11 +43,12 @@ ADR-016 onward record choices made while building.
 | ADR-034 | Severity follows who could have made the change | Accepted |
 | ADR-035 | MCP calls produce the same facts as built-in tools | Accepted |
 | ADR-036 | An opt-in, read-only MCP server, written without the SDK | Accepted |
-| ADR-037 | A new version on main publishes itself | Accepted |
+| ADR-037 | A new version on main publishes itself | Accepted, superseded in part by ADR-042 |
 | ADR-038 | The guard follows where data goes on a command line | Accepted |
 | ADR-039 | An opt-in guard that can ask or refuse before a tool call | Accepted |
 | ADR-040 | A sandbox in Docker for running what an agent left behind | Accepted |
 | ADR-041 | Running what a session left behind, and keeping the results | Accepted |
+| ADR-042 | A release starts only by hand | Accepted |
 
 To change a decision, add a new record that replaces the old one.
 Keep the original, so the reasoning stays visible.
@@ -613,6 +614,8 @@ Staged publishing, where a person approves each release with two-factor authenti
 **Cost:** Whoever can push to `main` can publish, so the GitHub account is now as sensitive as the npm one.
 Sandbox testing of the tarball must happen before the merge, because nothing stops for it afterwards.
 
+**Superseded in part by:** ADR-042, which starts a release only by hand, so neither a push nor a new version publishes; trusted publishing, the separate jobs, the `npm` environment, and provenance stay.
+
 ### ADR-038: The guard follows where data goes on a command line
 
 **Decision:** Before it says a secret or a host leaves the computer, the guard follows the data through the parsed command line.
@@ -733,6 +736,30 @@ The guard reads only the command line (ADR-038), and a process running as the us
 Any local program can send the endpoint a call and have a check and a decision stored about it, which can hide an unchecked call or add a refusal that is then shown as "it ran anyway".
 It covers Claude Code only.
 `strict` mode is recommended only after two weeks of real use in `guard` mode show that its refusals stay rare and right.
+
+### ADR-042: A release starts only by hand
+
+**Decision:** CI publishes to npm only when a person starts the CI workflow on `main` from GitHub.
+A push, a merge, a pull request, or a run started on another branch never publishes, whatever the version is.
+This replaces the trigger in ADR-037 and keeps the rest of it: trusted publishing without a token, separate jobs for building and publishing, the `npm` environment that only `main` can use, and provenance.
+
+- The jobs that package, publish, and create the GitHub release each check the event and the branch themselves.
+- A release waits for every check, now also the Docker job, because the sandbox is part of the package and should not go out broken.
+- The run fails and says why when npm has the version or had it before.
+- The trigger is in `ci.yml` and not in a file of its own, because npm's trusted publishing is tied to that file name.
+
+**Why:** ADR-037 says that a push that leaves the version alone publishes nothing, and that turned out to be wrong.
+`0.1.0-alpha.3` was published on 2026-12-14 and is no longer on npm.
+To ADR-037's check, a version that is missing from npm is a new one, so pushes to `main` that did not touch the version tried to publish it again.
+Five runs on 2026-12-15 did, and npm refused each of them.
+Nothing was published by mistake, but whether a merge releases something should not depend on what npm holds at that moment.
+
+**Alternatives:** Keeping the trigger and only correcting the check would stop these attempts, but a merge could still publish.
+Starting a release by pushing a tag is also a push, which a script or an agent does easily by accident.
+Requiring an approval in the `npm` environment would add a second step, and is a repository setting that can be added later.
+
+**Cost:** A release takes one more step, and a merged version stays unpublished until someone starts the run.
+GitHub cannot tell a person from a program that uses that person's login, so whoever can start workflows on `main` can publish, and the GitHub account stays as sensitive as the npm one.
 
 ## Decisions to make later
 

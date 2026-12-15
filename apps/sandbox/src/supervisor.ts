@@ -60,8 +60,10 @@ async function main(): Promise<void> {
   const hook = spec.kind === 'git-hook' ? (spec.path.split('/').at(-1) ?? '') : '';
   const { item, head } = prepareWorld(spec, hook);
   const invocation =
-    spec.kind === 'git-hook' ? hookInvocation(hook, head) : { args: [], stdin: '' };
-  const command = startCommand(spec.kind, item, readFileSync(item), invocation.args);
+    spec.kind === 'git-hook'
+      ? hookInvocation(hook, head)
+      : { args: [], stdin: spec.run.how === 'command' ? spec.run.stdin : '' };
+  const command = startCommand(spec.kind, item, readFileSync(item), invocation.args, spec.run);
   const before = listWorld(false, (limit) => limits.add(limit));
   const servers = await startServers();
   report({ type: 'ready' });

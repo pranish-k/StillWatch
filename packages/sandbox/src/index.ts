@@ -27,16 +27,26 @@ export {
   SANDBOX_PROJECT,
 } from './layout';
 export { describeCanary, makeCanaries, type Canary, type SandboxFile } from './canaries';
+export { toContainerFile, type ScriptContext } from './command';
 export { planInput, type SandboxInput } from './input';
 export {
   hookInvocation,
+  placedPath,
   rootPath,
   runsBeforeCommit,
   startCommand,
+  type ItemRun,
   type SandboxItem,
   type SandboxRunSpec,
 } from './item';
 export { NETWORK_READY, planRun, type SandboxPlan } from './plan';
+export {
+  findSources,
+  itemsIn,
+  type SandboxSource,
+  type SelectContext,
+  type SelectedItem,
+} from './select';
 export { readRecords, type SandboxRecord } from './records';
 export { buildResult, isQuiet, type RunReport } from './result';
 export { evaluateSelfCheck, selfCheckItem, type SelfCheckStep } from './self-check';

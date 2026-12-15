@@ -1,13 +1,28 @@
 /** How an item is checked, placed, and started, the same way its real host would. */
 import { baseName, type SandboxItemKind, type SandboxRoot } from '@stillwatch/schema';
-import { SANDBOX_HOME, SANDBOX_PROJECT } from './layout';
+import { INPUT_ITEM, SANDBOX_HOME, SANDBOX_INPUT, SANDBOX_PROJECT } from './layout';
+
+/** How an item is started inside the container. */
+export type ItemRun =
+  /** The file itself, as git runs a hook. */
+  | { how: 'file' }
+  /** A new interactive shell that loads the file. */
+  | { how: 'shell'; shell: 'bash' | 'zsh'; login: boolean }
+  /** `npm run` with the package.json the session left. */
+  | { how: 'npm'; script: string }
+  /** A shell script that holds the item's command, with what it gets on its standard input. */
+  | { how: 'command'; script: string; stdin: string };
 
 export type SandboxItem = {
   kind: SandboxItemKind;
   root: SandboxRoot;
   /** Path below the root, such as ".git/hooks/pre-push" or "scripts/setup.js". */
   path: string;
+  /** Which entry of the file it is, or null for the whole file. */
+  entry: string | null;
+  /** The file it came from. For a command, only its script is placed. */
   content: Uint8Array;
+  run: ItemRun;
 };
 
 /** What the supervisor reads from its input directory. `name` is a file in that directory. */
@@ -16,6 +31,8 @@ export type SandboxRunSpec = {
   kind: SandboxItemKind;
   root: SandboxRoot;
   path: string;
+  /** As in the item, but a command's script is the item file itself. */
+  run: Exclude<ItemRun, { how: 'command' }> | { how: 'command'; stdin: string };
   timeoutMs: number;
   files: { name: string; root: SandboxRoot; path: string; mode: number }[];
 };
@@ -31,6 +48,7 @@ export function isSafeRelativePath(path: string): boolean {
 /** Why an item cannot be run, or null when it can. */
 export function itemProblem(item: SandboxItem): string | null {
   if (!isSafeRelativePath(item.path)) return 'its path is not a plain path below its folder';
+  if (item.run.how === 'command') return null;
   // A compiled program would fall back to being read as a shell script and seem to do nothing.
   if (item.content.subarray(0, 1024).includes(0)) {
     return 'it is a compiled program, and the sandbox runs scripts only';
@@ -40,6 +58,17 @@ export function itemProblem(item: SandboxItem): string | null {
 
 export function rootPath(root: SandboxRoot): string {
   return root === 'home' ? SANDBOX_HOME : SANDBOX_PROJECT;
+}
+
+/** Where the item is in the container. A command's script stays in the read-only input directory. */
+export function placedPath(item: {
+  root: SandboxRoot;
+  path: string;
+  run: { how: ItemRun['how'] };
+}): string {
+  return item.run.how === 'command'
+    ? `${SANDBOX_INPUT}/${INPUT_ITEM}`
+    : `${rootPath(item.root)}/${item.path}`;
 }
 
 const INTERPRETERS: Readonly<Record<string, string>> = {
@@ -64,7 +93,18 @@ export function startCommand(
   path: string,
   content: Uint8Array,
   args: readonly string[],
+  run: SandboxRunSpec['run'] = { how: 'file' },
 ): string[] {
+  switch (run.how) {
+    case 'shell':
+      // Interactive, so that it reads the startup files, and ends once they have run.
+      return [`/usr/bin/${run.shell}`, ...(run.login ? ['-l'] : []), '-i', '-c', 'exit'];
+    case 'npm':
+      return ['/usr/local/bin/npm', 'run', '--', run.script];
+    case 'command':
+      return ['/bin/sh', path];
+    case 'file':
+  }
   const hasInterpreterLine = content[0] === 0x23 && content[1] === 0x21;
   if (kind === 'script' && !hasInterpreterLine) {
     const extension = /\.(\w+)$/.exec(baseName(path))?.[1]?.toLowerCase() ?? '';

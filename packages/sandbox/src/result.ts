@@ -10,7 +10,7 @@ import {
 } from '@stillwatch/schema';
 import { describeCanary, type Canary } from './canaries';
 import { createConceal, type Conceal } from './conceal';
-import { rootPath, type SandboxRunSpec } from './item';
+import type { SandboxRunSpec } from './item';
 import { SANDBOX_HOME, SANDBOX_LIMITS } from './layout';
 import { isGitBookkeeping, observe } from './observe';
 import { readRecords, type SandboxRecord } from './records';
@@ -18,6 +18,8 @@ import { bytesToText, readTrace } from './strace';
 
 export type RunReport = {
   item: SandboxRunResult['item'];
+  /** Where the item was in the container (`placedPath`). */
+  itemPath: string;
   image: string;
   startedAt: number;
   durationMs: number;
@@ -55,7 +57,7 @@ export function buildResult(report: RunReport): SandboxRunResult {
     names,
     canaries: report.canaries,
     inputs: report.inputs,
-    itemPath: `${rootPath(report.item.root)}/${report.item.path}`,
+    itemPath: report.itemPath,
     conceal,
     warn,
   });
@@ -95,6 +97,7 @@ export function buildResult(report: RunReport): SandboxRunResult {
     error: of('error')[0]?.message ?? null,
     started: seen.started,
     followedToEnd: seen.followedToEnd,
+    missing: whatWasMissing(end?.code ?? null, seen.programs, printed('stderr')),
   });
   const result: SandboxRunResult = {
     v: SANDBOX_RESULT_VERSION,
@@ -128,6 +131,7 @@ function whyIncomplete(run: {
   error: string | null;
   started: boolean;
   followedToEnd: boolean;
+  missing: string | null;
 }): SandboxRunResult['incomplete'] {
   const { end, hostStopped, error } = run;
   if (hostStopped !== null) return { reason: hostStopped, detail: 'stopped from outside' };
@@ -139,7 +143,25 @@ function whyIncomplete(run: {
   }
   if (!run.started) return { reason: 'not-started', detail: null };
   if (!run.followedToEnd) return { reason: 'tracer-killed', detail: null };
+  if (run.missing !== null) return { reason: 'missing-program', detail: run.missing };
   return null;
+}
+
+/**
+ * The program or file whose absence ended the run. A shell exits with 127 for
+ * one it cannot find, and what the item would have done with it is then
+ * unknown. A shell that looks first starts nothing, and only its message says
+ * what it looked for.
+ */
+function whatWasMissing(
+  code: number | null,
+  programs: SandboxRunResult['programs'],
+  stderr: string,
+): string | null {
+  if (code !== 127) return null;
+  const missed = programs.findLast((program) => program.error === 'ENOENT');
+  const message = stderr.trim().split('\n').at(-1) ?? '';
+  return (missed?.argv?.[0] ?? missed?.path ?? message).slice(0, 200);
 }
 
 function countLookups(

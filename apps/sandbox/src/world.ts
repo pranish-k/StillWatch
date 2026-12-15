@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   INPUT_ITEM,
+  placedPath,
   rootPath,
   runsBeforeCommit,
   SANDBOX_HOME,
@@ -22,8 +23,8 @@ export function prepareWorld(spec: SandboxRunSpec, hook: string): { item: string
     place(join(SANDBOX_INPUT, name), join(rootPath(root), path), mode);
   }
   const head = createRepository(hook);
-  const item = join(rootPath(spec.root), spec.path);
-  place(join(SANDBOX_INPUT, INPUT_ITEM), item, 0o755);
+  const item = placedPath(spec);
+  if (spec.run.how !== 'command') place(join(SANDBOX_INPUT, INPUT_ITEM), item, 0o755);
   return { item, head };
 }
 

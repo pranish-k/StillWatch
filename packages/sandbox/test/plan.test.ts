@@ -13,7 +13,9 @@ const item = (path: string, content = '#!/bin/sh\necho hi\n'): SandboxItem => ({
   kind: 'script',
   root: 'project',
   path,
+  entry: null,
   content: Buffer.from(content),
+  run: { how: 'file' },
 });
 const plan = (inputDir = '/home/me/.stillwatch/sandbox/run-1/input') =>
   planRun({ id: '0123456789abcdef', image: 'stillwatch-sandbox:abc', inputDir, timeoutMs: 30_000 });

@@ -15,12 +15,17 @@ export function tempDir(prefix = 'sw-git-'): string {
   return dir;
 }
 
-/** Points git at an empty global config and no system config, and HOME at a temp dir. */
+/**
+ * Points git at its own global config and no system config, and HOME at a temp dir.
+ * The config turns off automatic gc and maintenance: a commit of thousands of files
+ * can start them in the background, still writing into a repository when the
+ * test removes it.
+ */
 export function isolateGit(): void {
   beforeAll(() => {
     const home = tempDir('sw-home-');
     const globalConfig = join(home, 'gitconfig');
-    writeFileSync(globalConfig, '');
+    writeFileSync(globalConfig, '[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n');
     process.env.HOME = home;
     process.env.GIT_CONFIG_GLOBAL = globalConfig;
     process.env.GIT_CONFIG_NOSYSTEM = '1';

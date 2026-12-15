@@ -43,8 +43,22 @@ pnpm check
 | `pnpm format` | Prettier (Markdown is formatted by hand) |
 | `pnpm build` | Builds the dashboard, then bundles the CLI into `apps/cli/dist/stillwatch.mjs` |
 | `pnpm lab` | Builds and runs the attack lab |
-| `pnpm benchmark` | Builds and runs the [detection benchmark](benchmark/README.md); misses are reported, not failed |
+| `pnpm benchmark` | Builds and runs the [detection benchmark](benchmark/README.md), with the guard's score; misses are reported, not failed |
+| `node apps/cli/dist/stillwatch.mjs lab --guard-replay <db>` | Replays the guard over every tool call in a Stillwatch database; see [replaying the guard](#replaying-the-guard) |
 | `VITE_STILLWATCH_MOCK=1 pnpm --filter @stillwatch/web dev` | Runs the dashboard with mock sessions and no collector; add `?mock=empty`, `?mock=offline`, or `?mock=signed-out` to see those states |
+
+## Replaying the guard
+
+`stillwatch lab --guard-replay <db>` judges every recorded tool call in a database the way the guard would have judged it live, in both `ask` and `strict` mode, and prints how often it would have asked or refused, per rule.
+It measures interruptions on real work before the guard is switched on; the results are in [guard results](benchmark/guard.md).
+
+- It never writes to the database: it copies it with SQLite's `VACUUM INTO` from a read-only connection into a private temporary file, upgrades the copy if it is older, and deletes the copy at the end.
+- It still reads a live database, so prefer a copy of `~/.stillwatch/stillwatch.db` taken while the collector is stopped.
+- Each call is judged with the input the collector builds (`buildGuardInput` in `apps/collector`): the session before it, the domains of earlier sessions, and the session's repositories.
+- `--details` lists every prompt with its session, tool, rule, and the reason the user would see.
+  That output is redacted but still shows commands and paths from the sessions, so keep it private.
+- `--json` prints the whole report as JSON.
+- Events that cannot be read are counted as malformed and skipped.
 
 ## Testing rules
 

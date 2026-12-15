@@ -2,7 +2,8 @@
 
 Status: done on 2026-12-14.
 This is the S0 row of the [guard and sandbox plan](guard-and-sandbox-plan.md).
-The code is in [`lab/sandbox-spike`](../../lab/sandbox-spike/README.md); it is spike code and is not shipped.
+The spike's code was in `lab/sandbox-spike`; S1 replaced it, and it can still be read at commit `cbb9b71`.
+[ADR-040](../decisions/README.md#adr-040-a-sandbox-in-docker-for-running-what-an-agent-left-behind) says where S1 differs from the recommendations below.
 
 ## Answer
 

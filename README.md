@@ -115,6 +115,7 @@ Recorded data never leaves your computer; if you share a report, read it first, 
 | `stillwatch sessions` | Lists sessions, riskiest first |
 | `stillwatch report <id\|latest>` | Writes a redacted Markdown report |
 | `stillwatch mcp` | Serves recorded sessions to an MCP client, read-only ([guide](docs/mcp.md)) |
+| `stillwatch sandbox setup` | Builds the [sandbox](docs/setup.md#set-up-the-sandbox) for running what an agent left behind; needs Docker |
 | `stillwatch start`, `stillwatch stop` | Starts or stops the background collector |
 | `stillwatch delete-data` | Deletes one session, old sessions, or everything |
 | `stillwatch verify` | Checks event hash chains for edits |

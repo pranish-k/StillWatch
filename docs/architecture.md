@@ -48,10 +48,12 @@ There are no runtime dependencies: Node built-ins only (`node:sqlite`, `node:htt
 | `packages/guard` | The guard's pure decision for a pending tool call: ask, deny, or carry on | schema, facts, rules |
 | `packages/reports` | Report model, summaries, Markdown, event descriptions | schema |
 | `packages/mcp-server` | Read-only MCP server over stored sessions: protocol, tools, resources, prompts, output safety | schema, facts, storage, reports, rules |
+| `packages/sandbox` | The plan of a sandbox run, its fake credentials, and the parser of its trace; pure | schema |
 | `apps/collector` | Data dir, config, hook script, import pipeline, snapshots, analysis scheduling, HTTP API, auth, guard endpoint | all packages |
 | `apps/web` | React dashboard, built to static files | schema |
-| `apps/cli` | The `stillwatch` command and the published npm package | collector, installer, mcp-server, lab |
-| `lab` | Attack lab scenarios, benchmark, scorecard, and the guard replay | collector, guard |
+| `apps/sandbox` | The sandbox image: its Dockerfile, and the supervisor that runs inside the container | sandbox |
+| `apps/cli` | The `stillwatch` command, the sandbox runner, and the published npm package | collector, installer, mcp-server, redaction, sandbox, lab |
+| `lab` | Attack lab scenarios, benchmark, scorecard, sandbox fixtures, and the guard replay | collector, guard |
 
 Packages never reach into each other's internals; they import only from a package's `src/index.ts`.
 
@@ -221,6 +223,32 @@ Each message goes through these steps in `packages/mcp-server`:
 4. `sessions.ts` limits every lookup to the chosen project.
 5. `safe-text.ts` cleans each recorded string, and withholds one that reads like orders for an agent.
 
+## The sandbox
+
+The sandbox runs one git hook or script with fake credentials and reports what it did (ADR-040).
+`stillwatch sandbox setup` builds its image and proves that it works; running what a session left behind comes with milestone S2.
+
+```text
+apps/cli (host)                    the sandbox's containers
+  planInput, planRun                 network: an empty network where every address is local
+  writes sandbox/run-<id>/input ---> item:    supervisor (PID 1)
+  docker run                                    fills the fake home and project, lists them
+  buildResult  <--- JSON lines ---              DNS and stand-in servers
+  deletes the run directory                     strace ---> the item
+                                                lists both again, reports the changes
+```
+
+1. The runner in `apps/cli/src/sandbox` makes new canaries and writes the item, the fake home, and the project as numbered files into a private run directory.
+2. It starts the network container, waits for its route, and starts the item's container in the same network.
+3. The supervisor copies the files into size-limited `tmpfs` directories, makes the project a git repository, and starts `strace`, which starts the item.
+4. Each name gets its own `127.1.x.y` address from the supervisor's DNS server, and stand-in servers on common ports record the first 4 KB of every connection.
+5. Everything is reported as JSON lines on the container's output, which the item cannot reach.
+6. `buildResult` joins the trace with what the servers saw, replaces every canary with its name, and decides whether the run was complete.
+   The runner then passes the result through redaction, because the item itself may hold a real secret.
+
+The supervisor stops the item after 30 seconds, and the runner stops a container that outlives that by 15 seconds.
+Containers and images carry the label `stillwatch-sandbox`, and Stillwatch touches no others.
+
 ## Data directory
 
 ```text
@@ -231,6 +259,7 @@ Each message goes through these steps in `packages/mcp-server`:
   bin/hook.sh             0700  capture hook
   backups/                0700  Claude Code settings backups from install and mode changes
   run/collector.pid             single-instance lock
+  sandbox/run-<id>/       0700  one sandbox run's item and fake credentials, deleted when it ends
   logs/collector.log      0600  metadata only, never payload content
 ```
 
@@ -247,6 +276,7 @@ Each message goes through these steps in `packages/mcp-server`:
 | `stillwatch sessions [--json] [--limit <n>]` | Lists sessions in the review order |
 | `stillwatch report <id\|latest> [--out <file>]` | Writes a redacted Markdown report |
 | `stillwatch mcp [--project <dir> \| --all-projects]` | Serves stored sessions to an MCP client, read-only |
+| `stillwatch sandbox setup` | Builds the sandbox image with Docker and checks that the sandbox works |
 | `stillwatch delete-data (--session <id> \| --older-than <days> \| --all) [--yes]` | Deletes data |
 | `stillwatch verify [--session <id>]` | Verifies event hash chains |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab and prints a scorecard |
@@ -261,6 +291,9 @@ These hold everywhere in the code base.
 - No process is ever started through a shell, and no session data is ever placed in a command line.
 - Secrets are redacted before storage, before logs, and before display.
 - Nothing listens on anything but `127.0.0.1`, and nothing makes network requests.
+  The one exception is Docker, which downloads the sandbox image's parts when the user runs `stillwatch sandbox setup`.
+- What an agent left behind runs only inside the sandbox's container, with no real network, credentials, or files.
+- A sandbox run that was cut short, or that Stillwatch could not follow to its end, is never reported as clean.
 - Recorded text reaches a model only through the MCP server, which the user adds, is read-only, and withholds text that tries to steer the reader.
 - Files Stillwatch creates are mode 0600 and directories 0700.
 - The capture hook never writes to stdout and always exits 0, so it cannot change what the agent does.
@@ -287,3 +320,4 @@ These hold everywhere in the code base.
 - Tests never contain a literal real-looking secret: build fake secrets at runtime by concatenation, so secret scanners do not flag the repository.
 - Tests never touch the real home directory, Claude Code settings, crontab, or network; they set `HOME` and `STILLWATCH_HOME` to temporary directories.
 - The lab (`stillwatch lab`) runs end-to-end scenarios through the real hook script and pipeline.
+- The sandbox's parser is tested on recorded runs, and the sandbox itself in real containers (`pnpm test:docker`).

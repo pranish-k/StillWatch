@@ -2,6 +2,7 @@
 
 Stillwatch keeps everything on your computer.
 It makes no network requests, sends no telemetry, and uses no cloud model in Phase 1.
+One command makes Docker use the network: `stillwatch sandbox setup` downloads the parts of the sandbox image from Docker Hub and `snapshot.debian.org`, and sends nothing about you or your projects.
 Its local server listens on `127.0.0.1` only.
 The [guard](../guard.md), when you turn it on, receives each pending tool call from Claude Code on that same server, and nothing leaves the computer.
 
@@ -20,6 +21,7 @@ Directories are mode 0700 and files are mode 0600, so other users on the compute
 | `spool/tmp/`, `spool/new/` | Raw hook payloads waiting for import |
 | `bin/hook.sh` | The capture hook |
 | `backups/` | Copies of your Claude Code settings file taken before install and before a mode change edits it |
+| `sandbox/` | During a sandbox run only, the item, its project's files, and fake credentials |
 | `logs/collector.log` | Collector log lines with metadata only, never payload content |
 
 ## What is stored

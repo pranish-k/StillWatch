@@ -10,6 +10,7 @@ Revisit it at every stage gate and whenever a decision record changes the design
 Stillwatch records agent activity, so it holds sensitive data and sits next to an agent that may be manipulated.
 This model asks two questions: how could Stillwatch leak or corrupt what it holds, and how could it be used against the user?
 The guard adds a third: how could its answers be planted, silenced, or turned against the user?
+The sandbox adds a fourth: how could an item it runs get out, or make itself look harmless?
 It does not try to defend the computer against someone who already controls the user's account.
 
 ## Assets
@@ -28,6 +29,7 @@ It does not try to defend the computer against someone who already controls the 
 | Guard hook entry | The `PreToolUse` `http` entry in the settings file that holds the capture hooks | Without it Claude Code never asks the guard; in `strict` mode it carries `onFailure: "block"` |
 | Guard checks, decisions, and session modes | The `guard_checks`, `guard_decisions`, and `session_modes` tables | Reports rely on them to say what the guard did, which calls it never checked, and in which mode a session ran |
 | Mode history | `modeHistory` in `~/.stillwatch/config.json` | Analysis reads it to know the mode in force when a call was made |
+| Sandbox run directory | `~/.stillwatch/sandbox/run-<id>/` | It holds the item and fake credentials during a run; a change to it would change what is tested |
 
 ## Actors
 
@@ -35,6 +37,7 @@ It does not try to defend the computer against someone who already controls the 
 | --- | --- |
 | Prompt injection in repository or web content | Text the agent reads, such as a README, a web page, or a tool result, that tries to steer the agent or Stillwatch |
 | A misbehaving agent running as the user | Everything the user can do: edit files, settings, and Stillwatch's own data, run any program |
+| An item run in the sandbox | Any code, as an ordinary user without capabilities in a container whose files and network are all fake |
 | Malicious local web pages | JavaScript in the user's browser that tries to reach the local API through DNS rebinding or cross-site requests |
 | An MCP server the agent uses | Runs as the user, sees what it is given, and returns text straight into the agent's context |
 | Other local users | Read access to world-readable files, and network access to `127.0.0.1` |
@@ -57,6 +60,8 @@ It does not try to defend the computer against someone who already controls the 
    The collector normalizes, redacts, and extracts facts from it exactly as at import, stores only that it checked the call and its own decision, and answers no decision to anything unexpected ([ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call)).
 8. **Guard to the user and the agent.** A reason quotes paths, hosts, and commands from the session, which are untrusted.
    The user reads it in an approval prompt, and the agent reads it when a call is refused.
+9. **Sandbox to Stillwatch.** Everything a container prints is untrusted, because the item controls every name and argument in the trace.
+   The parser never throws on it, the result is redacted, and text is cleaned before it is displayed ([ADR-040](../decisions/README.md#adr-040-a-sandbox-in-docker-for-running-what-an-agent-left-behind)).
 
 ## Threats and mitigations
 
@@ -90,6 +95,11 @@ It does not try to defend the computer against someone who already controls the 
 | T26 | A reason crafted from session data misleads the user in an approval prompt, or steers the agent that reads a refusal | Reasons are fixed sentences that always start with "Stillwatch: "; values come from redacted facts, each cut to one line of at most 80 characters with control, invisible, and direction-changing characters removed, and a reason is at most 600 characters; the guard never approves, so a misleading prompt cannot make Claude Code looser than without Stillwatch | ADR-039, residual risk R14 |
 | T27 | Claude Code ignores `ask` in `bypassPermissions` mode, so a risky call runs without a prompt | The two deny rows refuse in `bypassPermissions` mode in `guard` mode too; the other decisions are kept, and the report says the call ran without a prompt | ADR-039, residual risk R13 |
 | T28 | The guard slows or breaks the agent | A pure decision function that never throws, a 20 ms p95 budget checked by a performance test, and no decision on any error | ADR-039 |
+| T29 | An item run in the sandbox reaches the computer's files, network, or credentials | No real file is mounted but a read-only copy of the item and its project, without `.env`; no network; no capabilities, no new privileges, a read-only root, Docker's seccomp profile, and limits on processes, memory, disk, and time; the Docker socket is never mounted | ADR-040, residual risk R15 |
+| T30 | An item forges, stops, or escapes its own record | The supervisor and `strace` are execute-only, so the item cannot open their files or memory; the debugger signal is off; a process that leaves the trace loses the traced calls; a run whose processes were not all seen to end is incomplete | ADR-040 |
+| T31 | A crafted item name or content becomes part of a command | Names and content are only in numbered files in a mounted directory, never in an argument or a variable | ADR-040 |
+| T32 | An item leaves a link to a real file for Stillwatch to read | The writable directories exist only inside the container, and the comparison never follows links | ADR-040 |
+| T33 | A fake credential in a result looks like a leaked real one | Canaries are new for every run and replaced by their names in the parser's output; only a short hash is kept | ADR-040 |
 
 ## Residual risks
 
@@ -118,6 +128,9 @@ These risks are accepted for Phase 1 and must be stated to testers.
 - **R13: No prompts in `bypassPermissions` mode.** Six of the guard's eight rows can only ask, which Claude Code ignores in that mode.
 - **R14: Session text in reasons.** Short values from the session, such as a file name, reach the user and, in a refusal, the agent.
   They are cleaned and cut, but a few words chosen by an attacker can still be read as part of the reason.
+- **R15: A container is not a perfect wall.** A flaw in the kernel or in Docker could let an item out of the sandbox.
+  On macOS it would reach Docker's virtual machine, which usually can see the user's home directory; on Linux it would reach the computer itself.
+- **R16: An item can behave.** Code that recognizes the sandbox can do nothing there, so a quiet run is not proof that an item is harmless.
 
 ## Revisit in Phase 2
 

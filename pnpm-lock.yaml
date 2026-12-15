@@ -220,9 +220,18 @@ importers:
       '@stillwatch/mcp-server':
         specifier: workspace:*
         version: link:../../packages/mcp-server
+      '@stillwatch/redaction':
+        specifier: workspace:*
+        version: link:../../packages/redaction
       '@stillwatch/reports':
         specifier: workspace:*
         version: link:../../packages/reports
+      '@stillwatch/sandbox':
+        specifier: workspace:*
+        version: link:../../packages/sandbox
+      '@stillwatch/sandbox-supervisor':
+        specifier: workspace:*
+        version: link:../sandbox
       '@stillwatch/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -262,6 +271,12 @@ importers:
       '@stillwatch/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+
+  apps/sandbox:
+    dependencies:
+      '@stillwatch/sandbox':
+        specifier: workspace:*
+        version: link:../../packages/sandbox
 
   apps/web:
     dependencies:
@@ -392,6 +407,12 @@ importers:
       '@stillwatch/facts':
         specifier: workspace:*
         version: link:../facts
+      '@stillwatch/schema':
+        specifier: workspace:*
+        version: link:../schema
+
+  packages/sandbox:
+    dependencies:
       '@stillwatch/schema':
         specifier: workspace:*
         version: link:../schema

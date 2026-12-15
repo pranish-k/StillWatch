@@ -128,6 +128,17 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
       'claude mcp add --scope user stillwatch -- stillwatch mcp --all-projects',
     ],
   },
+  sandbox: {
+    usage: 'stillwatch sandbox setup',
+    summary: 'Build the sandbox: a locked-down container for running what an agent left behind.',
+    details: [
+      'setup   Builds the sandbox image with Docker, then checks that the sandbox works',
+      'Needs Docker. The first build downloads about 200 MB; later runs use no network.',
+      'Run it again after updating Stillwatch: it rebuilds the image only when it changed.',
+      'Running recorded items in the sandbox is not available yet.',
+    ],
+    examples: ['stillwatch sandbox setup'],
+  },
   lab: {
     usage:
       'stillwatch lab [--benchmark] [--scenario <id>]... [--json] [--keep]\n       stillwatch lab --guard-replay <db> [--details] [--json]',

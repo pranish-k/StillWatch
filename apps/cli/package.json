@@ -42,11 +42,14 @@
   "devDependencies": {
     "@stillwatch/adapter-claude": "workspace:*",
     "@stillwatch/collector": "workspace:*",
-    "@stillwatch/installer": "workspace:*",
     "@stillwatch/git-tracker": "workspace:*",
+    "@stillwatch/installer": "workspace:*",
     "@stillwatch/lab": "workspace:*",
     "@stillwatch/mcp-server": "workspace:*",
+    "@stillwatch/redaction": "workspace:*",
     "@stillwatch/reports": "workspace:*",
+    "@stillwatch/sandbox": "workspace:*",
+    "@stillwatch/sandbox-supervisor": "workspace:*",
     "@stillwatch/schema": "workspace:*",
     "@stillwatch/storage": "workspace:*"
   }

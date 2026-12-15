@@ -13,6 +13,7 @@
  *   delete-data (--session <id> | --older-than <days> | --all) [--yes]
  *   verify [--session <id>]
  *   mcp [--project <dir> | --all-projects]
+ *   sandbox setup
  *   lab [--benchmark] [--scenario <id>...] [--json] [--keep]
  *   lab --guard-replay <db> [--details] [--json]
  *   help, --help, -h, --version, -v
@@ -26,6 +27,7 @@ import { deleteDataCommand, reportCommand, sessionsCommand, verifyCommand } from
 import { labCommand } from './commands/lab';
 import { mcpCommand } from './commands/mcp';
 import { modeCommand } from './commands/mode';
+import { sandboxCommand } from './commands/sandbox';
 import { statusCommand } from './commands/status';
 import { defaultDeps, type CliDeps } from './deps';
 import { commandHelp, globalHelp } from './help';
@@ -51,6 +53,7 @@ const COMMANDS: Record<string, Command> = {
   'delete-data': deleteDataCommand,
   verify: verifyCommand,
   mcp: mcpCommand,
+  sandbox: sandboxCommand,
   lab: labCommand,
 };
 

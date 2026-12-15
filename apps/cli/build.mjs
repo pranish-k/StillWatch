@@ -5,6 +5,7 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSandboxAssets } from './build-sandbox.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
@@ -22,6 +23,8 @@ await build({
   legalComments: 'none',
   logLevel: 'warning',
 });
+
+await buildSandboxAssets(`${here}dist/`);
 
 const webDist = fileURLToPath(new URL('../web/dist/', import.meta.url));
 try {

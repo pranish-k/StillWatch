@@ -73,14 +73,15 @@ It sees less than the rules that run afterwards.
   Stillwatch flags such changes afterwards when it sees them.
 - **Calls while the collector is down.**
   In `guard` mode a call goes ahead when the collector does not answer.
-  When the collector is slow or fails, the session gets a capture gap; when it is not running at all, nothing records the missed check.
+  The session gets a capture gap either way: at once when the collector is slow or fails, and at its next analysis when the collector was not running, from the calls the guard was never asked about.
 - **Prompts in `bypassPermissions` mode.**
   Claude Code ignores `ask` in that mode, so six of the guard's eight rows let the call run without a prompt.
   Only the two rows that refuse, tampering with Stillwatch and sending a secret, stop a call there.
 - **Other agents.**
   The guard works through a Claude Code hook, so it covers Claude Code only.
 - **Requests from other programs.**
-  The endpoint takes no token, so any local program can send it a call, and the guard keeps its decision about that call with the session the request names.
+  The endpoint takes no token, so any local program can send it a call, and the guard keeps its check and decision about that call with the session the request names.
+  A planted refusal of a call that ran is shown as "it ran anyway", and a planted check can hide one unchecked call.
 
 ## What an agent can do to Stillwatch
 

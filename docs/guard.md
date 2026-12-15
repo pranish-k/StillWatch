@@ -74,8 +74,12 @@ What happened next is read from the events that follow the call:
 | you approved | The call ran after the prompt. |
 | you declined | The call did not run, or the session moved on without it. |
 | it did not run | The guard refused it. |
+| it ran anyway | The guard refused it, and it ran all the same. |
 | ran without a prompt because of bypassPermissions | Claude Code skipped the prompt. |
 | waiting for an answer | Nothing after the call has been recorded yet. |
+
+A refused call that ran anyway is tagged "Ran anyway" and comes with a warning, and the report's summary counts it.
+It means the refusal never reached Claude Code: another program sent the call to the guard, or the guard's hook was missing or bypassed.
 
 ## When the collector cannot answer
 
@@ -87,6 +91,12 @@ If it is stopped or stuck:
 
 When the guard itself fails or runs out of time, it answers with no decision, and the session gets a capture gap that says a call went ahead without its check.
 The capture hooks start the collector at the next session or prompt, or run `stillwatch start`.
+
+When the collector is not running at all, nothing can answer, but the capture hooks still record the calls.
+Once the collector is back, the session's analysis compares them with the calls the guard was asked about.
+A call that ran in `guard` or `strict` mode, by a tool the guard covers, with no check recorded, is counted in a capture gap such as "2 tool calls in guard mode went ahead without the guard's check".
+The same gap appears for a session that started before you turned the guard on and never loaded its hook.
+The mode in force at each call comes from the history of mode changes that `stillwatch mode` keeps in `config.json`, so calls from before the guard was turned on are not counted.
 
 ## Turning it off
 
@@ -105,7 +115,7 @@ If strict mode blocks every call because the collector will not start, `stillwat
 - An agent running as you can stop the collector or edit the settings file from inside a script.
   The guard refuses those as tool calls, but not inside a script it cannot read, and `guard` mode then lets calls through.
 - The endpoint on `127.0.0.1` takes no token, because it reveals nothing and changes no recorded events.
-  Any local program can still send it a call, and the guard keeps its decision about that call.
+  Any local program can still send it a call, and the guard keeps its check and decision about that call.
 - It covers Claude Code only.
 
 See [limits](security/limits.md) for what Stillwatch cannot see in general.

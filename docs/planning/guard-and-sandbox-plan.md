@@ -58,6 +58,7 @@ Everything else passes untouched: the guard never approves anything, so it can o
 
 The capture hooks stay as they are.
 The guard endpoint stores nothing from the request except its own redacted decision, so nobody can plant events through it.
+As built, it also notes the ids of each call it checks, so analysis can find calls that went ahead unchecked ([ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call)).
 It takes no token, because it reveals nothing and changes nothing, but it refuses any request with an `Origin` header (browsers) and any `Host` other than the loopback address.
 
 ### What it stops

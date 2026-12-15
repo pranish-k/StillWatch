@@ -659,7 +659,11 @@ Failure behavior:
 
 - In `guard` mode, a call goes ahead when the collector is not running or does not answer within the hook's 2 second timeout.
   The collector answers no decision after 1.5 seconds or on any internal error, and records a capture gap on the session saying a call went ahead without its check.
-  When the collector is not running at all, nothing records the missed check, but the capture hooks still spool the call, so it is analyzed afterwards like any other.
+  When the collector is not running at all, nothing answers, but the capture hooks still spool the call.
+  The endpoint notes every call it is asked about (session id, tool use id, and time), and `config.json` keeps each mode with the time it was set.
+  Analysis then records a capture gap for each session whose calls ran in `guard` or `strict` mode, by a tool the hook covers, with no check and no decision: "N tool calls in guard mode went ahead without the guard's check".
+  A call made before the history begins, such as one recorded before this history existed, is not judged.
+  The database gains a table (schema version 4), and stored analyses are recomputed (`ANALYSIS_VERSION` 6).
 - In `strict` mode, `onFailure: "block"` makes Claude Code block the call when the collector cannot answer.
 
 The endpoint, `POST /hook/pre-tool-use` on the collector:
@@ -669,7 +673,8 @@ The endpoint, `POST /hook/pre-tool-use` on the collector:
   A session id it does not know gets an empty history, so a caller learns nothing it could not already read.
 - Refuses any request with an `Origin` header (403), so a web page cannot call it, and any `Host` other than exactly `127.0.0.1:<port>` (421), against DNS rebinding.
 - Reads at most 4 MiB, and answers no decision for anything malformed.
-- Stores only its own decision, with a redacted reason, never the request, so nobody can plant events through it.
+- Stores only that it checked the call (ids and time) and its own decision, with a redacted reason, never the request, so nobody can plant events through it.
+- A `deny` whose call then ran is shown as "it ran anyway", with a warning: the refusal never reached Claude Code, so it came from another program or the hook was missing or bypassed.
 - Builds reasons only from redacted facts; each value is cut to one short line without control, invisible, or direction-changing characters, and a reason is at most 600 characters.
 
 **Why:** Some harm cannot be undone after the fact: a secret sent to a host stays sent, and an agent that turns Stillwatch off removes the record that would explain what came next.
@@ -723,7 +728,7 @@ A token on the endpoint would sit in the settings file, which the agent and ever
 **Cost:** Stillwatch now changes what the agent does, so a guard bug can interrupt work: a wrong `ask` costs a keypress, and a wrong refusal in `strict` mode stops a call.
 In `bypassPermissions` mode, six of the eight rows cannot prompt.
 The guard reads only the command line (ADR-038), and a process running as the user can stop the collector or edit the settings from inside a script, after which `guard` mode lets calls through.
-Any local program can send the endpoint a call and have a decision stored about it.
+Any local program can send the endpoint a call and have a check and a decision stored about it, which can hide an unchecked call or add a refusal that is then shown as "it ran anyway".
 It covers Claude Code only.
 `strict` mode is recommended only after two weeks of real use in `guard` mode show that its refusals stay rare and right.
 

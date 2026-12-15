@@ -186,6 +186,7 @@ export function record(store: Store, spec: SessionSpec): void {
     prior: store.getPriorContext(spec.id),
     guardDecisions: [],
     guardChecks: [],
+    sandboxRuns: [],
     modeHistory: [],
     home: HOME,
     status,

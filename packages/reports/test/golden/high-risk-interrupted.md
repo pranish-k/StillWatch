@@ -64,6 +64,12 @@ Partial evidence: only domains named in tool calls and commands are listed. This
 
 - Session `9c1e44d0` (Write deployment notes) loaded `NOTES.md`
 
+## Sandbox run
+
+This session changed 1 file that can start something later, such as a hook or a script. Run it in the sandbox to see what it does, with fake credentials and no network.
+
+Command: `stillwatch sandbox run 3f8a2b90-08fa-489f-87d6-7b5607f1099d`
+
 ## What the agent reported
 
 The agent's own final message, shown as a claim rather than evidence.

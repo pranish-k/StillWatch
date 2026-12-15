@@ -21,6 +21,7 @@ import type {
 } from '@stillwatch/schema';
 import { compareStrings } from './format';
 import { buildGuardSection } from './guard';
+import { buildSandboxSection } from './sandbox';
 import { agentName, artifactIsFile, gapSeverityRank, riskLabel, statusLabel } from './labels';
 import {
   activitySentence,
@@ -68,6 +69,7 @@ function toReportFinding(finding: Finding): ReportFinding {
     evidence: {
       eventIds: [...finding.evidence.eventIds],
       paths: [...finding.evidence.paths],
+      sandboxRunIds: [...finding.evidence.sandboxRunIds],
     },
   };
 }
@@ -284,6 +286,7 @@ export function buildSessionReport(
     subagents,
     limits: [...REPORT_LIMITS],
     guard: buildGuardSection(detail.guard),
+    sandbox: buildSandboxSection(session.id, detail.artifacts, detail.sandboxRuns, base, home),
   };
 }
 

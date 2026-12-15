@@ -4,6 +4,7 @@
  * `mdText`, `mdCode`, or `mdFence`; only fixed labels are written raw.
  */
 import type { ReportFinding, SessionReport } from '@stillwatch/schema';
+import { sandboxKindInText } from '@stillwatch/schema';
 import {
   countOf,
   formatCount,
@@ -40,6 +41,7 @@ const CAP = {
   related: 50,
   gaps: 50,
   guard: 100,
+  sandbox: 50,
   evidencePaths: 5,
   subagentTypes: 5,
 } as const;
@@ -82,7 +84,7 @@ function findingLines(finding: ReportFinding, displays: ReadonlyMap<string, stri
   if (reason !== '') line += ` ${mdText(reason, 1_000)}`;
   const lines = [line];
 
-  const { paths, eventIds } = finding.evidence;
+  const { paths, eventIds, sandboxRunIds } = finding.evidence;
   const evidence: string[] = [];
   if (paths.length > 0) {
     const shown = paths.slice(0, CAP.evidencePaths).map((p) => mdCode(displays.get(p) ?? p));
@@ -91,6 +93,7 @@ function findingLines(finding: ReportFinding, displays: ReadonlyMap<string, stri
     evidence.push(joinList(shown));
   }
   if (eventIds.length > 0) evidence.push(countOf(eventIds.length, 'event'));
+  if (sandboxRunIds.length > 0) evidence.push('the sandbox run below');
   if (evidence.length > 0) lines.push(`  Evidence: ${evidence.join('; ')}.`);
   return lines;
 }
@@ -254,6 +257,22 @@ export function renderMarkdownReport(report: SessionReport): string {
           `  ${mdText(d.reason, 1_000)}`,
         ];
       }),
+    ]);
+  }
+
+  const { sandbox } = report;
+  if (sandbox !== null) {
+    section('Sandbox run', [
+      mdText(sandbox.summary, 400),
+      ...(sandbox.runs.length === 0 ? ['', `Command: ${mdCode(sandbox.command)}`] : ['']),
+      ...capped(sandbox.runs, CAP.sandbox, 'item', (run) => [
+        `- ${mdCode(run.display)} (${sandboxKindInText(run.kind)}, ran ${(run.durationMs / 1_000).toFixed(1)} s on ${formatTimestamp(run.at)})`,
+        ...(run.incomplete === null ? [] : [`  - Warning: ${mdText(run.incomplete.text, 600)}`]),
+        ...run.notes.map((note) => `  - Note: ${mdText(note, 600)}`),
+        ...run.lines.map((line) => `  - ${mdText(line.text, 600)}`),
+        ...(run.more > 0 ? [`  - and ${formatCount(run.more)} more`] : []),
+        ...(run.note === null ? [] : [`  - ${mdText(run.note, 400)}`]),
+      ]),
     ]);
   }
 

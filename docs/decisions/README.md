@@ -9,7 +9,7 @@ ADR-016 onward record choices made while building.
 | --- | --- | --- |
 | ADR-001 | Build a local-first app | Accepted |
 | ADR-002 | Start with Claude Code only | Accepted |
-| ADR-003 | Observe only in Phase 1 | Accepted |
+| ADR-003 | Observe only in Phase 1 | Accepted, superseded in part by ADR-039 |
 | ADR-004 | Capture through hooks, using transcripts as backup | Accepted |
 | ADR-005 | Write events to a spool before processing | Accepted, refined by ADR-017 |
 | ADR-006 | Use a shared event format with agent adapters | Accepted |
@@ -44,6 +44,8 @@ ADR-016 onward record choices made while building.
 | ADR-035 | MCP calls produce the same facts as built-in tools | Accepted |
 | ADR-036 | An opt-in, read-only MCP server, written without the SDK | Accepted |
 | ADR-037 | A new version on main publishes itself | Accepted |
+| ADR-038 | The guard follows where data goes on a command line | Accepted |
+| ADR-039 | An opt-in guard that can ask or refuse before a tool call | Accepted |
 
 To change a decision, add a new record that replaces the old one.
 Keep the original, so the reasoning stays visible.
@@ -101,6 +103,8 @@ Accuracy should be proven before enforcement.
 **Alternatives:** Early blocking would make a stronger security claim, but a bug could stop sessions.
 
 **Cost:** A harmful action is detected after it happens.
+
+**Superseded in part by:** ADR-039, which lets Stillwatch ask or refuse before a tool call, only in a mode the user picks; `watch`, the default, still only observes.
 
 ### ADR-004: Capture through hooks, with transcripts as backup
 
@@ -631,6 +635,98 @@ Running the command in a sandbox to see what it sends is the plan's second part,
 **Cost:** The guard reads only the command line, so an interpreter that receives a secret in its script can still send it unseen, and a fetch can carry a short secret in a plain-looking URL.
 Facts are computed at import, so sessions recorded earlier keep their old facts in analysis; only the replay extracts them again.
 
+### ADR-039: An opt-in guard that can ask or refuse before a tool call
+
+**Decision:** Stillwatch may act before a tool call runs, but only in a mode the user picks with `stillwatch mode`.
+
+| Mode | What it does |
+| --- | --- |
+| `watch` (default) | Records and reports only, as ADR-003 decided. |
+| `guard` | One `http` hook for `PreToolUse` sends each pending shell command, file write or edit, web fetch, and MCP call to the collector, which answers `ask`, `deny`, or no decision. |
+| `strict` | Like `guard`, but the two deny rows always refuse, and the hook sets `onFailure: "block"`. |
+
+- The guard never answers `allow`, so it can only make Claude Code stricter.
+  A call it does not match goes through Claude Code's own permission checks unchanged.
+- It has eight rows, listed in [the guard](../guard.md#what-it-asks-about).
+  Two of them refuse in `strict` mode: changing Stillwatch's files or hook entries, lowering its mode, or turning it off (`guard.monitor_tampering`), and sending a secret to a host (`guard.secret_sent`).
+  The other six always ask.
+- In `bypassPermissions` mode Claude Code runs a call it was told to `ask` about without a prompt.
+  So the two deny rows refuse there in `guard` mode too.
+  The other rows still answer `ask`, which Claude Code ignores, and the decision is kept so the report can say the call ran without a prompt.
+- `stillwatch mode strict` needs Claude Code 2.1.295 or newer, the first version that honors `onFailure`, and asks the user to type `strict`.
+
+Failure behavior:
+
+- In `guard` mode, a call goes ahead when the collector is not running or does not answer within the hook's 2 second timeout.
+  The collector answers no decision after 1.5 seconds or on any internal error, and records a capture gap on the session saying a call went ahead without its check.
+  When the collector is not running at all, nothing records the missed check, but the capture hooks still spool the call, so it is analyzed afterwards like any other.
+- In `strict` mode, `onFailure: "block"` makes Claude Code block the call when the collector cannot answer.
+
+The endpoint, `POST /hook/pre-tool-use` on the collector:
+
+- Is served by the collector on `127.0.0.1` only, on the same port as the dashboard.
+- Takes no token, because it changes no recorded events and reveals nothing beyond a decision about the call it was sent.
+  A session id it does not know gets an empty history, so a caller learns nothing it could not already read.
+- Refuses any request with an `Origin` header (403), so a web page cannot call it, and any `Host` other than exactly `127.0.0.1:<port>` (421), against DNS rebinding.
+- Reads at most 4 MiB, and answers no decision for anything malformed.
+- Stores only its own decision, with a redacted reason, never the request, so nobody can plant events through it.
+- Builds reasons only from redacted facts; each value is cut to one short line without control, invisible, or direction-changing characters, and a reason is at most 600 characters.
+
+**Why:** Some harm cannot be undone after the fact: a secret sent to a host stays sent, and an agent that turns Stillwatch off removes the record that would explain what came next.
+Asking before such a call keeps the user in charge, and uses the approval prompt they already know.
+
+ADR-003 asked for accuracy before enforcement, so the guard was measured before it was switched on ([guard results](../benchmark/guard.md)):
+
+- Replayed over 13,694 real tool calls in 66 sessions, it asks 0.37 times per 100 calls in `guard` mode, against a target of at most 1, and refuses none.
+  Every refusal `strict` mode would have made, 3 after the fixes in ADR-038, was read by hand, and each really sends a credential.
+- In the benchmark it stops 36 of 82 attacks in the tuning set and 8 of 28 in the held-out set before the harmful call, and never prompts in any of the 36 normal sessions.
+
+Before any guard code was written, Pranish checked how Claude Code 2.1.347 treats a hook's answer, in an interactive terminal on 2026-12-14, with a stand-in guard endpoint and project settings that allow `Bash(echo *)`.
+The plan asked for screenshots in this record; the terminal text was captured in their place, and the reasons are the stand-in's test text.
+
+1. `ask` shows Claude Code's normal approval prompt, with a reason of several lines intact:
+
+   ```text
+   Bash command
+    Print a test message
+    echo hello zshrc-test
+    │ Hook PreToolUse:Bash requires confirmation for this command:
+    │ Stillwatch: this adds a line to ~/.zshrc, which runs in every new shell.
+    │ The line downloads from setup.example, which no earlier session used. [settings]
+    settings.json to update hooks
+    Do you want to proceed?
+    ❯ 1. Yes
+      2. No
+   ```
+
+2. `ask` overrides the user's allow rule: `Bash(echo *)` was allowed, and the command still waited for approval.
+3. In `bypassPermissions` mode, `ask` is ignored and the command runs without a prompt; only `deny` holds.
+4. A `deny` stops the call in every mode, and Claude Code puts "PreToolUse:Bash hook error:" before the reason, so a reason must read well after that prefix.
+   Claude repeated the reason, and did not retry or work around it:
+
+   ```text
+     Did not run 1 call
+     ⎿  $ echo DENYME
+     ⎿  Not run · permission denied
+        │ Reason: PreToolUse:Bash hook error: Stillwatch: this would send a secret to a host. Refused in strict mode.
+   ```
+
+The third finding is why the deny rows refuse in `bypassPermissions` mode even in `guard` mode.
+
+**Alternatives:** Staying observe-only leaves the harm that cannot be undone to detection after the fact.
+Refusing every matched call would make a stronger claim, but a false refusal stops real work, while a false `ask` costs a keypress.
+Answering `allow` for calls the guard knows are safe would cut prompts, but would let a Stillwatch bug or a crafted call run something the user's own rules would have stopped.
+A `command` hook that starts the CLI for each call costs 111 ms at the median and 173 ms at p95, against about 15 ms for asking the running collector, and would have to rebuild the session each time.
+Blocking when the collector cannot answer in `guard` mode would make a stopped collector stop all work, so only `strict`, which the user picks knowing that, does it.
+A token on the endpoint would sit in the settings file, which the agent and every program running as the user can read, so it would add nothing against them.
+
+**Cost:** Stillwatch now changes what the agent does, so a guard bug can interrupt work: a wrong `ask` costs a keypress, and a wrong refusal in `strict` mode stops a call.
+In `bypassPermissions` mode, six of the eight rows cannot prompt.
+The guard reads only the command line (ADR-038), and a process running as the user can stop the collector or edit the settings from inside a script, after which `guard` mode lets calls through.
+Any local program can send the endpoint a call and have a decision stored about it.
+It covers Claude Code only.
+`strict` mode is recommended only after two weeks of real use in `guard` mode show that its refusals stay rare and right.
+
 ## Decisions to make later
 
 | Topic | Revisit when |
@@ -638,6 +734,5 @@ Facts are computed at import, so sessions recorded earlier keep their old facts 
 | AI summary provider | Phase 2 planning |
 | Network capture method | After reviewing alpha needs |
 | Lower-level monitoring | After hook limits are measured |
-| Blocking policy | After alerts prove reliable |
 | Desktop app | After repeat usage is proven |
 | Team sync | When teams ask to pay |

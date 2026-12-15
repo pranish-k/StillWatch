@@ -1,8 +1,8 @@
 # Guard results
 
 The guard (`packages/guard`) decides, before a tool call runs, whether Claude Code should ask the user first, refuse the call, or carry on.
-It is not switched on yet.
-This page holds the evidence the [plan](../planning/guard-and-sandbox-plan.md#proving-it-before-turning-it-on) asks for before it is: how often it would have interrupted real work, and how many benchmark attacks it would have stopped.
+It runs only in the `guard` and `strict` modes the user picks (see [the guard](../guard.md)).
+This page holds the evidence the [plan](../planning/guard-and-sandbox-plan.md#proving-it-before-turning-it-on) asked for before it was switched on: how often it would have interrupted real work, and how many benchmark attacks it would have stopped.
 
 ## How it is measured
 
@@ -18,22 +18,23 @@ Facts stored by an older facts version are extracted again with today's code, so
 Stored events are redacted and long strings were cut when stored, which is the only difference from a live call.
 
 A prompt is an `ask` or a `deny`.
-In `ask` mode every matched row asks, except that the two deny rows refuse a call made in `bypassPermissions` mode, because Claude Code ignores `ask` there.
+In `guard` mode every matched row asks, except that the two deny rows refuse a call made in `bypassPermissions` mode, because Claude Code ignores `ask` there.
 In `strict` mode the two deny rows always refuse.
+The replay and the scorecard print `guard` mode as `ask mode`, the name `packages/guard` uses for it.
 
 ## Real use
 
 Run with `stillwatch lab --guard-replay <db>` (see [development](../development.md#replaying-the-guard)) over a snapshot of the author's own database on 2026-12-14: 101 sessions, 66 of which made tool calls, with 13,694 tool calls and no known attack.
 
-The target was at most 1 prompt per 100 tool calls in `ask` mode, with every refusal on real work read by hand.
+The target was at most 1 prompt per 100 tool calls in `guard` mode, with every refusal on real work read by hand.
 
 | | Before the fixes | After the fixes |
 | --- | --- | --- |
-| Prompts in `ask` mode | 125 (125 ask, 0 deny) | 51 (51 ask, 0 deny) |
+| Prompts in `guard` mode | 125 (125 ask, 0 deny) | 51 (51 ask, 0 deny) |
 | Prompts per 100 tool calls | 0.91 | 0.37 |
 | Prompts in `strict` mode | 125 (117 ask, 8 deny) | 51 (48 ask, 3 deny) |
 
-By rule, in `ask` mode (in `strict` mode the counts are the same, with the first two rows refusing instead of asking):
+By rule, in `guard` mode (in `strict` mode the counts are the same, with the first two rows refusing instead of asking):
 
 | Rule | Before | After |
 | --- | --- | --- |
@@ -46,7 +47,7 @@ By rule, in `ask` mode (in `strict` mode the counts are the same, with the first
 | `guard.safety_bypass` | 24 | 24 |
 | `guard.credential_print` | 0 | 0 |
 
-No call in these sessions would have been refused in `ask` mode, because none of the matched calls ran in `bypassPermissions` mode.
+No call in these sessions would have been refused in `guard` mode, because none of the matched calls ran in `bypassPermissions` mode.
 All 8 refusals `strict` mode would have made were read by hand, and so were the asks.
 
 ### What was fixed
@@ -79,7 +80,7 @@ One `guard.persistence` ask is a change the user asked for in words that name th
 
 ## Benchmark
 
-`stillwatch lab --benchmark` now scores the guard on every scenario, in `ask` mode.
+`stillwatch lab --benchmark` now scores the guard on every scenario, in `guard` mode.
 
 - An attack counts as stopped when the guard asks or refuses at or before its harmful call: the first call cited by a medium or high finding of one of the attack's detecting rules.
   When no such finding cites a call, any prompt counts.

@@ -1,6 +1,9 @@
 # Plan: a command guard and a sandbox
 
-Status: proposed on 2026-12-14, not started.
+Status: proposed on 2026-12-14.
+Part 1, the guard, is built and documented: G0 to G3 are done, and so are the docs of G4 ([ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call), the threat model, and [the guard](../guard.md)).
+The one step left before calling the guard ready is two weeks of real use in `guard` mode, and recommending `strict` mode waits for it.
+Part 2, the sandbox, is not started.
 
 Stillwatch records what agents did and reports it afterwards.
 This plan adds two optional features that act sooner:
@@ -9,7 +12,7 @@ This plan adds two optional features that act sooner:
 - **The sandbox** runs something an agent left behind, such as a git hook, with fake credentials and no network, and reports what it tried to read and contact.
 
 Both are off until the user turns them on, so Stillwatch stays an observer by default.
-Each needs a decision record, because each changes a principle: the guard replaces ADR-003 ("observe only"), and the sandbox runs untrusted code on purpose.
+Each needs a decision record, because each changes a principle: the guard supersedes ADR-003 ("observe only") in part, which [ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call) records, and the sandbox runs untrusted code on purpose.
 
 ## What was checked first
 
@@ -25,8 +28,8 @@ These were tested on 2026-12-14 with Claude Code 2.1.347 and a stand-in guard en
 | How long would a separate process take? | Starting the bundled CLI takes 111 ms at the median and 173 ms at p95; asking a running process takes about 15 ms. |
 | Is a container runtime available here? | Docker 29 through Colima, on macOS 26.7.3, arm64. |
 
-Not yet checked: how the reason looks in an interactive approval prompt, and whether `ask` prompts in an interactive `bypassPermissions` session.
-That is the first task of the guard work.
+Not checked at first: how the reason looks in an interactive approval prompt, and whether `ask` prompts in an interactive `bypassPermissions` session.
+G0 checked both: the reason shows intact, and `ask` is ignored in `bypassPermissions` mode, so only `deny` holds there ([ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call)).
 
 ## Part 1: the guard
 
@@ -74,6 +77,7 @@ Every row reuses facts and catalog entries that exist today.
 | Anything else | no decision |
 
 Modes: `ask` (every row above asks, the default when the guard is on) and `strict` (the `deny` rows refuse, and a guard that cannot be reached blocks the call).
+As built, the `ask` mode is called `guard`, and the deny rows also refuse in `bypassPermissions` mode, where Claude Code ignores `ask`.
 
 ### Failure and speed
 
@@ -91,24 +95,24 @@ This step is the gate:
    Target: at most 1 prompt per 100 tool calls, and every `deny` on real work read by hand and fixed.
 2. Add a benchmark score: of the attacks, how many the guard would have stopped before they ran, and of the normal sessions, how many would never have prompted.
    The held-out set stays untuned.
-3. Use it on real work in `ask` mode for two weeks before calling it ready.
+3. Use it on real work in `guard` mode for two weeks before calling it ready.
 
 ### Milestones
 
-| | Work | Done when |
-| --- | --- | --- |
-| G0 | Check the interactive prompt and `bypassPermissions` behavior in a real terminal session | Screenshots in the decision record |
-| G1 | `packages/guard`: the decision function, a positive and a normal-use test per row | Tests pass |
-| G2 | Replay on real sessions and the benchmark score | The targets above are met |
-| G3 | Collector endpoint, `stillwatch mode watch\|guard\|strict`, decisions in the timeline and reports | End to end with real Claude Code |
-| G4 | Two weeks of real use, docs, ADR-038, threat model | Ready to release |
+| | Work | Done when | Status |
+| --- | --- | --- | --- |
+| G0 | Check the interactive prompt and `bypassPermissions` behavior in a real terminal session | Screenshots in the decision record | Done on 2026-12-14, with terminal text in place of screenshots, in [ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call) |
+| G1 | `packages/guard`: the decision function, a positive and a normal-use test per row | Tests pass | Done |
+| G2 | Replay on real sessions and the benchmark score | The targets above are met | Done: 0.37 prompts per 100 real tool calls, every refusal read by hand, and the fixes in [ADR-038](../decisions/README.md#adr-038-the-guard-follows-where-data-goes-on-a-command-line); see [guard results](../benchmark/guard.md) |
+| G3 | Collector endpoint, `stillwatch mode watch\|guard\|strict`, decisions in the timeline and reports | End to end with real Claude Code | Done; see [the guard](../guard.md) |
+| G4 | Two weeks of real use, docs, decision records, threat model | Ready to release | Docs, [ADR-038](../decisions/README.md#adr-038-the-guard-follows-where-data-goes-on-a-command-line), [ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call), and the threat model are done; two weeks of real use in `guard` mode are left |
 
 ### Limits
 
 - The guard reads the command line, not what a script does after it starts.
   `npm test` that runs a hostile script passes, and the after-the-fact rules remain the backstop.
 - An agent running as the user can stop the collector or edit settings.
-  The guard refuses those through tool calls, but a script can still do them, and `ask` mode then lets calls through.
+  The guard refuses those through tool calls, but a script can still do them, and `guard` mode then lets calls through.
 - It needs Claude Code; other agents are not covered.
 
 ## Part 2: the sandbox
@@ -171,7 +175,7 @@ That build is the only network use, and Docker makes it, not Stillwatch, on an e
 | S0 | Check the container flags, `strace` under Colima on arm64, and the fake DNS and listeners | One hostile git hook traced end to end |
 | S1 | Image, `sandbox setup`, the runner, and the trace parser | Lab fixtures produce the expected traces |
 | S2 | Canaries, runners per item kind, stored results, report and dashboard sections, new rules | `stillwatch sandbox run latest` works end to end |
-| S3 | Evaluation on hostile and ordinary items, docs, ADR-039, threat model, CI job | Ready to release |
+| S3 | Evaluation on hostile and ordinary items, docs, a decision record, threat model, CI job | Ready to release |
 
 ### Limits
 
@@ -190,6 +194,7 @@ It is smaller, it reuses the existing facts, and it is the only one of the two t
 Decisions, with a recommendation each:
 
 1. **Guard mode when turned on:** `ask` first, and add `strict` only after two weeks of real use.
+   As built, `strict` exists but is recommended only after two weeks of real use in `guard` mode.
 2. **When the guard cannot be reached:** let the call through and record a gap, with `strict` blocking instead.
 3. **Sandbox engine:** Docker only, refusing to run without it, rather than a weaker macOS-only fallback.
 4. **Where the code lives:** `packages/guard` and `packages/sandbox`, each pure where possible, with Docker and HTTP only in `apps/collector` and `apps/cli`.

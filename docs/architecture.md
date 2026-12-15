@@ -196,7 +196,7 @@ For each request the collector:
 2. Normalizes the payload with the adapter, exactly as capture would, then redacts it and extracts facts.
 3. Reads the session so far: stored events, kept in memory per session and extended with only new rows, then this session's newer spool files.
    It never waits for import or analysis.
-4. Calls `decide` from `packages/guard` with `ask` or `strict`.
+4. Calls `decide` from `packages/guard` with its mode: `ask` for `guard` mode, or `strict`.
 5. Stores the redacted decision, and answers with `permissionDecision` `ask` or `deny` and the reason.
 
 Anything unexpected, a malformed or oversized payload, a storage error, or 1.5 seconds without an answer, gives `{}`.
@@ -226,7 +226,7 @@ Each message goes through these steps in `packages/mcp-server`:
   stillwatch.db           0600  events and analysis
   spool/tmp/, spool/new/  0700  raw hook payloads awaiting import (sensitive until imported)
   bin/hook.sh             0700  capture hook
-  backups/                0700  Claude Code settings backups from install
+  backups/                0700  Claude Code settings backups from install and mode changes
   run/collector.pid             single-instance lock
   logs/collector.log      0600  metadata only, never payload content
 ```
@@ -235,7 +235,7 @@ Each message goes through these steps in `packages/mcp-server`:
 
 | Command | What it does |
 | --- | --- |
-| `stillwatch install [--scope user\|project\|local] [--project-dir <dir>] [--dry-run] [--force]` | Writes the hook script, backs up and edits Claude Code settings, creates config |
+| `stillwatch install [--scope user\|project\|local] [--project-dir <dir>] [--dry-run] [--force] [--no-start]` | Writes the hook script, backs up and edits Claude Code settings, keeps the mode and its guard entry, creates config |
 | `stillwatch uninstall [--scope ...] [--purge]` | Removes exactly the hook entries Stillwatch added, the guard's included, and sets the mode to `watch`; `--purge` also deletes data |
 | `stillwatch status [--json]` | Hooks, mode, hook script, collector, spool backlog, database, Claude Code compatibility |
 | `stillwatch mode [watch\|guard\|strict] [--yes]` | Shows or sets the mode, adding or removing the guard's hook entry with a backup |

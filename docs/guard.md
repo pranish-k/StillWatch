@@ -21,7 +21,7 @@ stillwatch mode watch      # turns the guard off
 ```
 
 Strict mode needs Claude Code 2.1.295 or newer, because older versions let a call through when the guard cannot answer.
-`stillwatch mode strict` checks the version and refuses on an older one.
+`stillwatch mode strict` checks the version, and refuses on an older one or when it cannot find Claude Code on `PATH`.
 
 Setting a mode adds, changes, or removes one `http` hook for `PreToolUse` in the same Claude Code settings file as the capture hooks, with a backup in `~/.stillwatch/backups/`.
 Claude Code sessions that are already running may keep their old hooks until you restart them.

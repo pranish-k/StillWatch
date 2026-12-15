@@ -151,7 +151,7 @@ Use the same `--scope` and `--project-dir` you installed with.
 | The collector is not running | Run `stillwatch start`; it prints why if it cannot start, and `~/.stillwatch/logs/collector.log` has details |
 | Status lists missing hook events | Run `stillwatch install` again, then start a new Claude Code session |
 | You switched Node versions, removed the global package, or moved the clone | Run `stillwatch install` again so the hook can start the collector; events are still captured meanwhile, because the hook itself does not need Node |
-| Port 7391 is in use by another program | Change `port` in `~/.stillwatch/config.json` to a free port, then run `stillwatch start` |
+| Port 7391 is in use by another program | Change `port` in `~/.stillwatch/config.json` to a free port, then run `stillwatch start`; in `guard` or `strict` mode, also run `stillwatch mode guard` or `stillwatch mode strict` so the guard's hook uses the new port |
 | In strict mode, Claude Code blocks commands and file writes with `connect ECONNREFUSED` | The collector is not running: run `stillwatch start`, or `stillwatch mode watch` in your own terminal |
 | A report says the start state is unknown | The collector was not running when the session began; it starts automatically for later sessions |
 

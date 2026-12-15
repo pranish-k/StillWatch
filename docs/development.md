@@ -49,7 +49,7 @@ pnpm check
 
 ## Replaying the guard
 
-`stillwatch lab --guard-replay <db>` judges every recorded tool call in a database the way the guard would have judged it live, in both `ask` and `strict` mode, and prints how often it would have asked or refused, per rule.
+`stillwatch lab --guard-replay <db>` judges every recorded tool call in a database the way the guard would have judged it live, in both `guard` mode (printed as `ask mode`, its name in `packages/guard`) and `strict` mode, and prints how often it would have asked or refused, per rule.
 It measures how often the guard would interrupt real work; the results are in [guard results](benchmark/guard.md).
 
 - It never writes to the database: it copies it with SQLite's `VACUUM INTO` from a read-only connection into a private temporary file, upgrades the copy if it is older, and deletes the copy at the end.

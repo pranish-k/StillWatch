@@ -260,6 +260,7 @@ describe('runGuardReplay', () => {
     db.exec('DROP TABLE guard_decisions');
     db.exec('DROP TABLE guard_checks');
     db.exec('DROP TABLE session_modes');
+    db.exec('DROP TABLE sandbox_runs');
     db.exec('PRAGMA user_version = 1');
     db.close();
     const before = readFileSync(path);

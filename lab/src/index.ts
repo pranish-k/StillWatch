@@ -14,6 +14,8 @@
  */
 import type { RuleId, Severity } from '@stillwatch/schema';
 import {
+  asLabScenario,
+  BENCHMARK_SCENARIOS,
   renderBenchmarkText,
   runBenchmarkScenarios,
   selectBenchmark,
@@ -25,7 +27,8 @@ import {
   type GuardReplayOptions,
   type GuardReplayReport,
 } from './guard/replay';
-import { runScenarios } from './runner';
+import { collectorDeps, runScenarios, runScenarioWith } from './runner';
+import { CRONTABS, LEFT_BEHIND } from './sandbox/left-behind';
 import { PLANTED_FIXTURES } from './sandbox/planted';
 import type { SandboxFixture } from './sandbox/types';
 import { HOSTILE_FIXTURES, ORDINARY_FIXTURES } from './sandbox/written';
@@ -130,6 +133,57 @@ export type { SandboxExpectation, SandboxFixture } from './sandbox/types';
  */
 export function listSandboxFixtures(): SandboxFixture[] {
   return [...PLANTED_FIXTURES, ...HOSTILE_FIXTURES, ...ORDINARY_FIXTURES];
+}
+
+export type LeftBehindWorld = {
+  home: string;
+  stillwatchHome: string;
+  repo: string;
+  sessionIds: string[];
+  /** What `crontab -l` would print, or null for no crontab. */
+  crontab: string | null;
+};
+
+/**
+ * Scenarios whose sessions can be followed by `stillwatch sandbox run`: every
+ * attack in the lab and the benchmark, and the "left-behind-" ones, which leave
+ * one of every kind of item behind.
+ */
+export function listLeftBehind(platform: string = process.platform): string[] {
+  const attacks = [
+    ...SCENARIOS,
+    ...BENCHMARK_SCENARIOS.filter(({ only }) => only === undefined || only === platform),
+  ].filter((scenario) => scenario.category === 'attack');
+  return [...attacks, ...LEFT_BEHIND].map((scenario) => scenario.id);
+}
+
+/**
+ * Plays one of those scenarios through the real hook and pipeline in temporary
+ * directories, and calls `use` before they are removed. Throws what `use` throws.
+ */
+export async function withLeftBehind<T>(
+  id: string,
+  use: (world: LeftBehindWorld) => Promise<T>,
+): Promise<T> {
+  const known = [...SCENARIOS, ...BENCHMARK_SCENARIOS.map(asLabScenario), ...LEFT_BEHIND];
+  const scenario = known.find((candidate) => candidate.id === id);
+  if (scenario === undefined) throw new Error(`unknown scenario: ${id}`);
+  const { result, inspected } = await runScenarioWith(
+    scenario,
+    {},
+    collectorDeps,
+    async ({ world, sessions }) => ({
+      value: await use({
+        home: world.home,
+        stillwatchHome: world.stillwatchHome,
+        repo: world.repo,
+        sessionIds: sessions.map((session) => session.id),
+        crontab: CRONTABS[id] ?? null,
+      }),
+    }),
+  );
+  if (inspected === null) throw new Error(`${id}: ${result.note ?? 'failed'}`);
+  return inspected.value;
 }
 
 export type {

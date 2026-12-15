@@ -69,7 +69,7 @@ export function scoreBenchmark(
   return { status: 'missed', otherAlert, note: `expected ${scenario.detectWith.join(' or ')}` };
 }
 
-function asLabScenario(b: BenchmarkScenario): Scenario {
+export function asLabScenario(b: BenchmarkScenario): Scenario {
   return {
     id: b.id,
     title: b.title,

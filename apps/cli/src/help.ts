@@ -76,7 +76,7 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
   open: {
     usage: 'stillwatch open [--no-browser]',
     summary: 'Start the collector if needed and open the dashboard with a one-time login link.',
-    details: ['--no-browser   Print the link without opening a browser'],
+    details: ['--no-browser   Print a one-time login link instead of opening a browser'],
     examples: ['stillwatch open', 'stillwatch open --no-browser'],
   },
   sessions: {

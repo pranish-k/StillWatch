@@ -102,14 +102,20 @@ export async function openCommand(ctx: Ctx, args: string[]): Promise<number> {
     ? (status.port ?? config.port)
     : (await startOrExplain(ctx, home)).port;
   const url = deps.collector.createLoginUrl({ ...config, port }, { now: deps.now() });
-  ctx.out(`Dashboard: ${s.cyan(url)}`);
-  ctx.out(s.dim('The link signs you in once and expires in 2 minutes.'));
   if (values['no-browser'] !== true) {
     try {
       await deps.openUrl(url);
+      // The browser uses the link up, so it is not printed: it would fail anywhere else.
+      ctx.out(`Opening the dashboard in your default browser: ${s.cyan(new URL(url).origin)}`);
+      ctx.out(
+        s.dim("To sign in with another browser, run 'stillwatch open --no-browser' for a link."),
+      );
+      return 0;
     } catch (error) {
-      ctx.warn(`Could not open a browser (${errorMessage(error)}). Open the link above.`);
+      ctx.warn(`Could not open a browser (${errorMessage(error)}). Open the link below.`);
     }
   }
+  ctx.out(`Dashboard: ${s.cyan(url)}`);
+  ctx.out(s.dim('The link signs you in once and expires in 2 minutes.'));
   return 0;
 }

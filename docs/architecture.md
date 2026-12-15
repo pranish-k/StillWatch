@@ -173,7 +173,10 @@ Their outcome is not stored: it is read from the session's later events each tim
 
 The collector serves the API and the built dashboard on `127.0.0.1` only (default port 7391).
 Authentication (ADR-022): `stillwatch open` creates a single-use login link signed with the local secret, valid for 120 seconds.
+It prints the link only when it did not open a browser, because the browser uses the link up.
 The dashboard exchanges it for a bearer token kept in `localStorage`, which is per origin and port, unlike cookies.
+It removes the login value from the address after the token is stored, because some browsers reload the original address when a page changes it right after loading.
+When a link fails, the dashboard asks the server about the token it already has, and signs out only if the server refuses it.
 Every `/api` route except the exchange requires the token.
 The server also rejects requests whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` (DNS rebinding), and checks `Origin` on state-changing requests.
 Responses carry a strict Content Security Policy (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` for API responses.

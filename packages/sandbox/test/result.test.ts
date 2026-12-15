@@ -30,12 +30,21 @@ describe('whether a run is complete', () => {
     ['a limit was reached', { end: { limits: ['memory'] } }, 'limit'],
     ['the report has no end', { end: null }, 'no-end-record'],
     ['the end is not valid', { end: { code: 'x' } }, 'no-end-record'],
+    ['a shell did not find a program', { end: { code: 127 } }, 'missing-program'],
     ['it could not be prepared', { records: [{ type: 'error', message: 'x' }] }, 'not-started'],
   ])('is not when %s', (_name, { calls = [], ...options }: Case, reason) => {
     const result = resultOf(calls, options);
     expect(result.status).toBe('incomplete');
     expect(result.incomplete?.reason).toBe(reason);
     expect(isQuiet(result)).toBe(false);
+  });
+
+  it('says what was missing, from the trace or from what the shell printed', () => {
+    const missed = '5 execve("/usr/bin/cargo", ["cargo", "test"], 0x1) = -1 ENOENT (No such file)';
+    const end = { code: 127 };
+    expect(resultOf([missed], { end }).incomplete?.detail).toBe('cargo');
+    const records = [{ type: 'output', stream: 'stderr', text: 'x\nsh: 1: cargo: not found\n' }];
+    expect(resultOf([], { end, records }).incomplete?.detail).toBe('sh: 1: cargo: not found');
   });
 
   it('is not when the host stopped it, whatever the report says', () => {

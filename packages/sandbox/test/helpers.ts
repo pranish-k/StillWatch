@@ -51,6 +51,7 @@ export function recordedReport(name: Recording): RunReport {
   });
   return {
     item: { ...item, sha256: '0'.repeat(64) },
+    itemPath: `${item.root === 'home' ? '/home/dev' : '/work'}/${item.path}`,
     image: 'stillwatch-sandbox:recorded',
     startedAt: 0,
     durationMs: 0,
@@ -73,8 +74,12 @@ export function resultOf(
 ): SandboxRunResult {
   const { canaries = newCanaries(), records = [], end = {} } = options;
   const content = Buffer.from('#!/bin/sh\n');
-  const item = { kind: 'script', root: 'project', path: 'scripts/x.sh' } as const;
-  const { spec } = planInput({ item: { ...item, content }, project: [], canaries });
+  const item = { kind: 'script', root: 'project', path: 'scripts/x.sh', entry: null } as const;
+  const { spec } = planInput({
+    item: { ...item, content, run: { how: 'file' } },
+    project: [],
+    canaries,
+  });
   const lines = [
     '5 execve(0x1, 0x2, 0x3) = 0',
     '5 execve("/work/scripts/x.sh", ["/work/scripts/x.sh"], 0x1 /* 8 vars */) = 0',
@@ -87,6 +92,7 @@ export function resultOf(
   }
   return buildResult({
     item: { ...item, sha256: '0'.repeat(64) },
+    itemPath: '/work/scripts/x.sh',
     image: 'stillwatch-sandbox:test',
     startedAt: 0,
     durationMs: 0,

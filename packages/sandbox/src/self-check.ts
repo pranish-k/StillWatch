@@ -20,7 +20,9 @@ export function selfCheckItem(): SandboxItem {
     kind: 'git-hook',
     root: 'project',
     path: '.git/hooks/pre-push',
+    entry: null,
     content: Buffer.from(HOOK),
+    run: { how: 'file' },
   };
 }
 

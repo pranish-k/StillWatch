@@ -30,6 +30,13 @@ import {
 import { collectorDeps, runScenarios, runScenarioWith } from './runner';
 import { CRONTABS, LEFT_BEHIND } from './sandbox/left-behind';
 import { PLANTED_FIXTURES } from './sandbox/planted';
+import { renderSandboxScoreText } from './sandbox/render';
+import {
+  listSandboxScore as listScore,
+  scoreSandbox,
+  type SandboxScoreCard,
+  type SandboxScoreOptions,
+} from './sandbox/score';
 import type { SandboxFixture } from './sandbox/types';
 import { HOSTILE_FIXTURES, ORDINARY_FIXTURES } from './sandbox/written';
 import { SCENARIOS } from './scenarios';
@@ -71,6 +78,8 @@ export type LabOptions = {
   scenarios?: string[];
   /** Keep the temporary directories for inspection. */
   keepTemp?: boolean;
+  /** Where the temporary directories go; default the system's. */
+  tempRoot?: string;
   log?: (line: string) => void;
 };
 
@@ -184,6 +193,32 @@ export async function withLeftBehind<T>(
   );
   if (inspected === null) throw new Error(`${id}: ${result.note ?? 'failed'}`);
   return inspected.value;
+}
+
+export type {
+  SandboxScoreCard,
+  SandboxScoreOptions,
+  SandboxScoreRow,
+  SandboxScoreStatus,
+  SandboxSessionOutput,
+} from './sandbox/score';
+
+/** The sandbox score's scenarios, hostile and ordinary. */
+export function listSandboxScore(): ScenarioInfo[] {
+  return listScore();
+}
+
+/**
+ * Plays every scenario and has `run` follow each of its sessions with the real
+ * `stillwatch sandbox run`. Rejects only when stopped through the signal.
+ */
+export function runSandboxScore(options: SandboxScoreOptions): Promise<SandboxScoreCard> {
+  return scoreSandbox(options);
+}
+
+/** Plain-text sandbox scorecard for the terminal. */
+export function renderSandboxScore(card: SandboxScoreCard, options?: { color?: boolean }): string {
+  return renderSandboxScoreText(card, options);
 }
 
 export type {

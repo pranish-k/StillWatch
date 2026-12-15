@@ -70,6 +70,9 @@ export type LabApi = Pick<
   | 'listBenchmark'
   | 'runGuardReplay'
   | 'renderGuardReplay'
+  | 'listSandboxScore'
+  | 'runSandboxScore'
+  | 'renderSandboxScore'
 >;
 
 export type Output = { write(text: string): void; readonly isTTY: boolean };

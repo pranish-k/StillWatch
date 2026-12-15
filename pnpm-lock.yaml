@@ -329,6 +329,9 @@ importers:
       '@stillwatch/guard':
         specifier: workspace:*
         version: link:../packages/guard
+      '@stillwatch/reports':
+        specifier: workspace:*
+        version: link:../packages/reports
       '@stillwatch/schema':
         specifier: workspace:*
         version: link:../packages/schema

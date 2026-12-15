@@ -149,7 +149,7 @@ export async function runScenarioWith<T>(
   let world: World | null = null;
   let pipeline: LabPipeline | null = null;
   try {
-    world = await createWorld(scenario.id);
+    world = await createWorld(scenario.id, options.tempRoot);
     const plan = scenario.build(world);
     await prepareWorld(world, plan.setup);
 

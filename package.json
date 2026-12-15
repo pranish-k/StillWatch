@@ -22,6 +22,7 @@
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "lab": "pnpm --filter stillwatch run build && node apps/cli/dist/stillwatch.mjs lab",
     "benchmark": "pnpm --filter stillwatch run build && node apps/cli/dist/stillwatch.mjs lab --benchmark",
+    "benchmark:sandbox": "pnpm --filter stillwatch run build && node apps/cli/sandbox-score.mjs",
     "pack:cli": "pnpm build && pnpm --filter stillwatch pack --pack-destination ."
   },
   "devDependencies": {

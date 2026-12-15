@@ -215,7 +215,6 @@ export type SandboxRunResult = {
  */
 export type SandboxItemState = 'same' | 'changed' | 'unknown';
 
-/** A sandbox run stored with the session that left the item behind. Redacted. */
 /**
  * `session`: the session added or changed the item. `unknown`: the session
  * changed the file the item is an entry of, and nothing recorded says whether
@@ -227,6 +226,7 @@ export type SandboxItemOrigin = 'session' | 'unknown';
 export const UNKNOWN_ORIGIN_NOTE =
   'The session changed this file, but Stillwatch cannot tell whether it added or changed this entry.';
 
+/** A sandbox run stored with the session that left the item behind. Redacted. */
 export type SandboxRunRecord = {
   id: string;
   sessionId: string;

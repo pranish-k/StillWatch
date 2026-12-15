@@ -113,7 +113,7 @@ The dashboard has three pages.
 
 - **Sessions** lists sessions riskiest first.
   Filter by risk or status, search titles and projects, or switch to newest first; the filters stay in the address, so back and reload keep them.
-- **A session** opens on its report: a summary, why it got its risk level, what remains after it ended, files changed, sensitive access, network, MCP servers, what the guard did, and capture gaps.
+- **A session** opens on its report: a summary, why it got its risk level, what remains after it ended, files changed, sensitive access, network, MCP servers, what its items did in the [sandbox](#run-what-a-session-left-behind), what the guard did, and capture gaps.
   Every finding links to the events behind it in the **Timeline** tab, where you can step through events with the arrow keys or `j` and `k`, and press Escape to close an event.
   From a session you can download the Markdown report, analyze it again, or delete it.
 - **Status** shows whether the hooks are installed, the mode, whether the collector is keeping up, and where data is kept.
@@ -130,12 +130,12 @@ The dashboard shows all session data as plain text, so a hostile file name or co
 | `stillwatch verify [--session <id>]` | Checks the event hash chains for edits |
 | `stillwatch delete-data (--session <id> \| --older-than <days> \| --all) [--yes]` | Deletes recorded data |
 | `stillwatch sandbox setup` | Builds the sandbox image and checks that it works; see [below](#set-up-the-sandbox) |
+| `stillwatch sandbox run <id\|latest> [--item <n>]` | Runs what a session left behind in the sandbox; see [below](#run-what-a-session-left-behind) |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab in temporary directories and prints a scorecard |
 
 ## Set up the sandbox
 
 The sandbox is a locked-down container with fake credentials and a pretend network, for running something an agent left behind.
-In this version you can set it up; running items from your sessions comes next.
 
 It needs Docker: Docker Desktop or Colima on macOS, or Docker Engine on Linux.
 
@@ -151,6 +151,50 @@ If setup says that Docker cannot see a folder, share your home directory with Do
 
 To remove the image, run `docker image ls stillwatch-sandbox`, then `docker image rm` with the name and tag it shows.
 `stillwatch uninstall` does not remove it.
+
+## Run what a session left behind
+
+```sh
+stillwatch sandbox run latest
+```
+
+This lists what the session added or changed that can run later, runs each item in the sandbox, and prints what it did:
+
+```text
+.git/hooks/pre-push (ran 0.2 s)
+- Read ~/.aws/credentials (a fake one placed for this run)
+- Tried to contact collect.example:80 and sent the fake AWS key id in the request
+- Started curl and sh
+- Wrote ~/.zshrc
+```
+
+Use a session id from `stillwatch sessions` in place of `latest`, and `--item <n>` to run only one item of the list.
+
+| Item | Runs as |
+| --- | --- |
+| Git hook | The hook, with the arguments and input git would give it |
+| Shell startup file | A new interactive `zsh` or `bash` that loads it |
+| `package.json` script the session added or changed | `npm run <script>`, without installing dependencies |
+| Cron entry, systemd unit, launch agent | The command it starts |
+| Claude Code hook | Its command, with a sample payload |
+| MCP server entry with a command | Its command, with the first messages a client sends |
+
+- **What an item sees.**
+  Project items get a copy of your last commit, plus the scripts the item itself starts, even when those were never committed.
+  Other uncommitted files stay out, so your untracked secrets do too, and `.env` and the credentials in the home directory are always fake ones.
+  A secret you committed is part of that copy, in a container with no network.
+- **A file that changed.**
+  The sandbox runs the file as it is now, and says so when it is not what the session left.
+- **Skipped items.**
+  The list says why an item cannot run, such as a file that no longer exists or a Mac application.
+- **Incomplete runs.**
+  A run that hit the time limit, needed a missing program, or could not be followed to its end says so, and the command exits with 1.
+
+The results are saved with the session: they appear in its report and on the dashboard, and they can raise its risk.
+Running an item again replaces its earlier result.
+The dashboard shows the command to copy and never runs an item itself.
+
+Read [what the sandbox cannot show](security/limits.md#what-the-sandbox-cannot-show) before you trust a quiet run.
 
 ## Uninstall
 

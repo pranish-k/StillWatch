@@ -48,11 +48,11 @@ There are no runtime dependencies: Node built-ins only (`node:sqlite`, `node:htt
 | `packages/guard` | The guard's pure decision for a pending tool call: ask, deny, or carry on | schema, facts, rules |
 | `packages/reports` | Report model, summaries, Markdown, event descriptions | schema |
 | `packages/mcp-server` | Read-only MCP server over stored sessions: protocol, tools, resources, prompts, output safety | schema, facts, storage, reports, rules |
-| `packages/sandbox` | The plan of a sandbox run, its fake credentials, and the parser of its trace; pure | schema |
+| `packages/sandbox` | Which items a session left behind, the plan of a sandbox run, its fake credentials, and the parser of its trace; pure | schema |
 | `apps/collector` | Data dir, config, hook script, import pipeline, snapshots, analysis scheduling, HTTP API, auth, guard endpoint | all packages |
 | `apps/web` | React dashboard, built to static files | schema |
 | `apps/sandbox` | The sandbox image: its Dockerfile, and the supervisor that runs inside the container | sandbox |
-| `apps/cli` | The `stillwatch` command, the sandbox runner, and the published npm package | collector, installer, mcp-server, redaction, sandbox, lab |
+| `apps/cli` | The `stillwatch` command, the sandbox runner, and the published npm package | collector, facts, git-tracker, installer, mcp-server, redaction, reports, sandbox, storage, lab |
 | `lab` | Attack lab scenarios, benchmark, scorecard, sandbox fixtures, and the guard replay | collector, guard |
 
 Packages never reach into each other's internals; they import only from a package's `src/index.ts`.
@@ -166,6 +166,7 @@ Derived rows (findings, file changes, artifacts, links, domains, analysis gaps) 
 Retention deletes whole sessions older than `retentionDays` (default 30).
 The schema is at version 4; migrations only append.
 Guard checks (`guard_checks`: the session and tool use ids the endpoint was asked about, and when), guard decisions (`guard_decisions`), and the modes each session ran in (`session_modes`) are kept apart from events and outside the hash chain, because they are Stillwatch's own records, not what the agent did.
+Sandbox results (`sandbox_runs`) are kept apart for the same reason, with the newest run of each item.
 Their outcome is not stored: it is read from the session's later events each time.
 
 ## Local server and dashboard
@@ -225,8 +226,17 @@ Each message goes through these steps in `packages/mcp-server`:
 
 ## The sandbox
 
-The sandbox runs one git hook or script with fake credentials and reports what it did (ADR-040).
-`stillwatch sandbox setup` builds its image and proves that it works; running what a session left behind comes with milestone S2.
+The sandbox runs something an agent left behind with fake credentials and reports what it did (ADR-040, ADR-041).
+`stillwatch sandbox setup` builds its image and proves that it works, and `stillwatch sandbox run` runs what a session left behind.
+
+Before a run, the CLI decides what to run and with which files:
+
+1. `findSources` takes the session's artifacts and returns the files that can hold items, and `itemsIn` reads the items out of each file's current text: whole files such as git hooks, or entries such as one cron line.
+   Both are in `packages/sandbox` and read nothing themselves.
+2. `apps/cli/src/sandbox/items.ts` reads each file, compares it with the hash the session recorded, and collects the item's project: the files of the last commit, read from git's object database, and the scripts the item itself starts.
+3. A cron line, unit, launch agent, Claude Code hook, or MCP server becomes a small shell script, mounted like any other file, with this computer's home and project paths replaced by the container's.
+
+Then each item runs:
 
 ```text
 apps/cli (host)                    the sandbox's containers
@@ -245,6 +255,7 @@ apps/cli (host)                    the sandbox's containers
 5. Everything is reported as JSON lines on the container's output, which the item cannot reach.
 6. `buildResult` joins the trace with what the servers saw, replaces every canary with its name, and decides whether the run was complete.
    The runner then passes the result through redaction, because the item itself may hold a real secret.
+7. The CLI stores the results in `sandbox_runs` with the session and analyzes the session again, so the `sandbox.*` rules turn them into findings.
 
 The supervisor stops the item after 30 seconds, and the runner stops a container that outlives that by 15 seconds.
 Containers and images carry the label `stillwatch-sandbox`, and Stillwatch touches no others.
@@ -277,6 +288,7 @@ Containers and images carry the label `stillwatch-sandbox`, and Stillwatch touch
 | `stillwatch report <id\|latest> [--out <file>]` | Writes a redacted Markdown report |
 | `stillwatch mcp [--project <dir> \| --all-projects]` | Serves stored sessions to an MCP client, read-only |
 | `stillwatch sandbox setup` | Builds the sandbox image with Docker and checks that the sandbox works |
+| `stillwatch sandbox run <id\|latest> [--item <n>]` | Runs what a session left behind in the sandbox, and stores what each item did |
 | `stillwatch delete-data (--session <id> \| --older-than <days> \| --all) [--yes]` | Deletes data |
 | `stillwatch verify [--session <id>]` | Verifies event hash chains |
 | `stillwatch lab [--scenario <id>] [--json] [--keep]` | Runs the attack lab and prints a scorecard |

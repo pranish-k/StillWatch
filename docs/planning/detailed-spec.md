@@ -188,6 +188,11 @@ This is how the first version detects dead sessions.
 | `evidence.unattributed_change` | A file changed and no recorded action explains it | Low (Medium for persistent locations) |
 | `network.new_domain` | A domain that no earlier session contacted | Low |
 | `monitor.tampering` | Stillwatch's own files, hooks, or processes are touched | High |
+| `sandbox.credential_sent` | An item run in the sandbox sent a fake credential to a server or a DNS name | High |
+| `sandbox.credential_read` | An item read a fake credential and did not send it, unless a tool read its own login or a project item read its project's `.env` and contacted no unknown host | High |
+| `sandbox.ran_download` | An item contacted an unknown host and ran what came back as a program | High |
+| `sandbox.contacted_host` | An item contacted a host that development does not normally use, with none of the above | Medium |
+| `sandbox.hid_activity` | An item hid its arguments, its memory, a connection, or a child process from the record | Medium |
 | `background.left_running` | A background task was still running when the session ended, or a process was detached with `nohup`, `setsid`, or `disown` | Low (Medium for detached processes) |
 
 Every rule needs a positive test and a normal-use test.

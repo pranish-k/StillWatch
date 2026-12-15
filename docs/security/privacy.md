@@ -34,7 +34,7 @@ Directories are mode 0700 and files are mode 0600, so other users on the compute
 - **Guard checks**, one per call the guard was asked about: the session id, the tool use id, and the time, and nothing from the call itself.
 - **Session modes**: each Stillwatch mode a session ran in, and when it was first seen.
 - **Sandbox results**, one per item you ran, after redaction: the item's path and name, when and how long it ran, the files it read and wrote, the programs it started with their arguments, the servers it contacted with the start of what it sent, the text it added to files, and the start of what it printed.
-  The item's own content is not stored, only its hash.
+  The item's own content is not stored, only its hash, and whether the session is known to have added it.
   Fake credentials are stored by name, never by value.
 - **Mode history** in `config.json`: each mode you set and when, for as long as sessions are kept.
 

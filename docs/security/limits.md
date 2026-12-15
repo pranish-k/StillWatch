@@ -120,6 +120,14 @@ A quiet run means that it did nothing suspicious this time, in there, and not th
 - **Files an item needs but did not get.**
   An item sees the last commit and the scripts it starts by name, not other uncommitted files and not installed dependencies.
   A script that could not be given to it, such as one that does not exist, is named in the result.
+- **Who wrote an entry.**
+  A settings file or a crontab can have entries from before the session, and Stillwatch records only hashes of such files.
+  When those hashes do not show which entries are new, all of them are listed, and each one, its result, and its findings say that Stillwatch cannot tell.
+  An item that is a whole file, such as `~/.zshrc`, runs whole, so what it does can also come from lines that were there before.
+- **A credential under another name.**
+  Files that can hold credentials stay out of the sandbox, also when a link leads to them.
+  They are known by where they are and what they are called, so a copy or a hard link with a harmless name is not recognized.
+  The sandbox has no network, but the copy's lines can appear in an error message, where redaction may miss them.
 - **What the file was during the session.**
   The sandbox runs the current file.
   It says when the file changed since the session, and when the session recorded nothing to compare it with.

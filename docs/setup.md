@@ -185,8 +185,11 @@ Use a session id from `stillwatch sessions` in place of `latest`, and `--item <n
   A secret you committed is part of that copy, in a container with no network.
 - **A file that changed.**
   The sandbox runs the file as it is now, and says so when it is not what the session left.
+- **An entry that may be older.**
+  A `*` in the list marks an entry of a file that the session changed, when Stillwatch cannot tell whether this entry was already there.
+  Its result and its findings say so too.
 - **Skipped items.**
-  The list says why an item cannot run, such as a file that no longer exists or a Mac application.
+  The list says why an item cannot run, such as a file that no longer exists, a link to a file that can hold credentials, or a Mac application.
 - **Incomplete runs.**
   A run that hit the time limit, needed a missing program, or could not be followed to its end says so, and the command exits with 1.
 

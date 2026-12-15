@@ -232,8 +232,9 @@ The sandbox runs something an agent left behind with fake credentials and report
 Before a run, the CLI decides what to run and with which files:
 
 1. `findSources` takes the session's artifacts and returns the files that can hold items, and `itemsIn` reads the items out of each file's current text: whole files such as git hooks, or entries such as one cron line.
+   Entries that a snapshot shows were there before are left out, and entries it cannot place are marked.
    Both are in `packages/sandbox` and read nothing themselves.
-2. `apps/cli/src/sandbox/items.ts` reads each file, compares it with the hash the session recorded, and collects the item's project: the files of the last commit, read from git's object database, and the scripts the item itself starts.
+2. `apps/cli/src/sandbox/items.ts` reads each file, after resolving links and refusing any that can hold credentials, compares it with the hash the session recorded, and collects the item's project: the files of the last commit, read from git's object database, and the scripts the item itself starts.
 3. A cron line, unit, launch agent, Claude Code hook, or MCP server becomes a small shell script, mounted like any other file, with this computer's home and project paths replaced by the container's.
 
 Then each item runs:

@@ -6,7 +6,7 @@ This page holds the evidence the [plan](../planning/guard-and-sandbox-plan.md#pr
 
 ## How it is measured
 
-Both measurements judge every recorded tool call with the same input the collector will build when the guard is live (`buildGuardInput` in `apps/collector`):
+Both measurements judge every recorded tool call with the same input the collector builds when the guard is on (`buildGuardInput` in `apps/collector`):
 
 - the call itself, at its `tool.pre` event, or at its first result when no `tool.pre` was recorded;
 - the events of its session that come before it in display order;

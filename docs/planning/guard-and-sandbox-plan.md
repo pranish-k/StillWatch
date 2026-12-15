@@ -45,7 +45,7 @@ Everything else passes untouched: the guard never approves anything, so it can o
 
 ### How it works
 
-1. `stillwatch guard on` adds an `http` hook for `PreToolUse` to Claude Code's settings, next to the capture hooks.
+1. `stillwatch mode guard` (or `strict`) adds an `http` hook for `PreToolUse` to Claude Code's settings, next to the capture hooks.
    It covers shell, file write and edit, and MCP tools.
 2. Claude Code sends the pending call to `POST /hook/pre-tool-use` on the collector, which is already running on `127.0.0.1`.
 3. The collector redacts the payload and extracts facts, exactly as at import, then asks a new pure package, `packages/guard`, for a decision.
@@ -100,7 +100,7 @@ This step is the gate:
 | G0 | Check the interactive prompt and `bypassPermissions` behavior in a real terminal session | Screenshots in the decision record |
 | G1 | `packages/guard`: the decision function, a positive and a normal-use test per row | Tests pass |
 | G2 | Replay on real sessions and the benchmark score | The targets above are met |
-| G3 | Collector endpoint, `stillwatch guard on\|off\|status`, decisions in the timeline and reports | End to end with real Claude Code |
+| G3 | Collector endpoint, `stillwatch mode watch\|guard\|strict`, decisions in the timeline and reports | End to end with real Claude Code |
 | G4 | Two weeks of real use, docs, ADR-038, threat model | Ready to release |
 
 ### Limits

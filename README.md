@@ -54,7 +54,9 @@ Recorded text can be hostile, so the server withholds anything that reads like o
 ## Status
 
 Alpha, and looking for early testers.
-It works with Claude Code only, on macOS and Linux, and it only observes: it never blocks or changes what the agent does.
+It works with Claude Code only, on macOS and Linux.
+By default it only observes: it never blocks or changes what the agent does.
+The opt-in [guard](docs/guard.md) can make Claude Code ask you before a risky call runs.
 
 ## Try it
 
@@ -107,7 +109,8 @@ Recorded data never leaves your computer; if you share a report, read it first, 
 | --- | --- |
 | `stillwatch install` | Adds Stillwatch's hooks to Claude Code settings, with a backup |
 | `stillwatch uninstall [--purge]` | Removes exactly those hooks; `--purge` also deletes all data |
-| `stillwatch status` | Checks hooks, the collector, the spool, and the database |
+| `stillwatch status` | Checks hooks, the mode, the collector, the spool, and the database |
+| `stillwatch mode [watch\|guard\|strict]` | Shows or sets the mode: watch only, or ask before risky calls ([guard](docs/guard.md)) |
 | `stillwatch open` | Opens the local dashboard |
 | `stillwatch sessions` | Lists sessions, riskiest first |
 | `stillwatch report <id\|latest>` | Writes a redacted Markdown report |
@@ -133,6 +136,7 @@ See [privacy](docs/security/privacy.md).
 ## Documentation
 
 - [Setup](docs/setup.md)
+- [The guard](docs/guard.md)
 - [MCP guide](docs/mcp.md)
 - [Architecture](docs/architecture.md) and [decisions](docs/decisions/README.md)
 - [Detection benchmark](docs/benchmark/README.md)

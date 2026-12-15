@@ -28,6 +28,7 @@ import type { SQLInputValue } from 'node:sqlite';
 import type { Connection } from './connection';
 import { clampLimit, decodeCursor, encodeCursor } from './cursor';
 import { getSessionGuard } from './guard';
+import { getSandboxRuns } from './sandbox';
 import { json, jsonOrNull, num, numOrNull, text, textOrNull, type Row } from './rows';
 
 /** Largest page `listSessions` returns. */
@@ -252,6 +253,11 @@ function topFindings(
   return out;
 }
 
+/** A finding as stored: one from before sandbox runs existed has no list of them. */
+type StoredFinding = Omit<Finding, 'evidence'> & {
+  evidence: Omit<Finding['evidence'], 'sandboxRunIds'> & { sandboxRunIds?: string[] };
+};
+
 /** Findings of a session, highest severity first, then oldest. */
 export function sessionFindings(conn: Connection, sessionId: string): Finding[] {
   return conn
@@ -259,7 +265,14 @@ export function sessionFindings(conn: Connection, sessionId: string): Finding[] 
       'SELECT finding FROM findings WHERE session_id = ? ORDER BY severity_rank DESC, ts, ord',
       sessionId,
     )
-    .map((row) => json<Finding>(row, 'finding'));
+    .map((row) => {
+      const finding = json<StoredFinding>(row, 'finding');
+      const { evidence } = finding;
+      return {
+        ...finding,
+        evidence: { ...evidence, sandboxRunIds: evidence.sandboxRunIds ?? [] },
+      };
+    });
 }
 
 /** Everything about one session for the dashboard and the report builder. */
@@ -336,5 +349,6 @@ export function getSessionDetail(conn: Connection, id: string): SessionDetail | 
     stats: jsonOrNull<SessionStats>(row, 'stats'),
     lastAssistantMessage: textOrNull(row, 'last_assistant_message'),
     guard: getSessionGuard(conn, id),
+    sandboxRuns: getSandboxRuns(conn, id),
   };
 }

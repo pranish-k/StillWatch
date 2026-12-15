@@ -137,7 +137,7 @@ export function finding(
     title: `Finding ${id}`,
     reason: 'test',
     subject: id,
-    evidence: { eventIds, paths: [], artifactIds: [], note: null },
+    evidence: { eventIds, paths: [], artifactIds: [], sandboxRunIds: [], note: null },
     requested: null,
     ts: 1,
   };

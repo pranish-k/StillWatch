@@ -51,6 +51,7 @@ import type {
   NormalizedEvent,
   PriorContext,
   Redaction,
+  SandboxRunRecord,
   SessionDetail,
   SessionListQuery,
   SessionListResponse,
@@ -67,6 +68,7 @@ import * as events from './events';
 import * as guard from './guard';
 import { insertEvents as ingest } from './ingest';
 import * as maintenance from './maintenance';
+import * as sandbox from './sandbox';
 import * as sessions from './sessions';
 import { installSqliteWarningFilter as installFilter } from './sqlite';
 
@@ -76,7 +78,7 @@ export { MAX_EVENT_PAGE } from './events';
 export { MAX_SESSION_PAGE } from './sessions';
 
 /** Current database schema version (PRAGMA user_version). */
-export const DB_SCHEMA_VERSION = 4;
+export const DB_SCHEMA_VERSION = 5;
 
 export type InsertEventInput = {
   /** Already redacted and truncated. */
@@ -144,6 +146,15 @@ export type Store = {
   noteSessionModes(sessionIds: readonly string[], mode: StillwatchMode, at: number): void;
   /** The session's modes and guard decisions, each with its outcome worked out from the events. */
   getSessionGuard(sessionId: string): SessionGuard;
+
+  // Sandbox
+  /**
+   * Stores sandbox runs (already redacted) and marks their sessions for
+   * analysis. A run replaces the earlier run of the same item.
+   */
+  saveSandboxRuns(records: readonly SandboxRunRecord[]): void;
+  /** The newest run of each item of the session, oldest first. */
+  getSandboxRuns(sessionId: string): SandboxRunRecord[];
 
   // Analysis
   /** Replaces all derived rows for the session in one transaction (findings, file changes, artifacts, links where target = session, domains, MCP servers, analysis gaps, stats). */
@@ -242,6 +253,10 @@ export function openStore(options: StoreOptions): Store {
       guard.noteSessionModes(conn, sessionIds, mode, at);
     },
     getSessionGuard: (sessionId) => guard.getSessionGuard(conn, sessionId),
+    saveSandboxRuns: (records) => {
+      sandbox.saveSandboxRuns(conn, records);
+    },
+    getSandboxRuns: (sessionId) => sandbox.getSandboxRuns(conn, sessionId),
     saveAnalysis: (sessionId, result, meta) => {
       analysis.saveAnalysis(conn, sessionId, result, meta, now);
     },

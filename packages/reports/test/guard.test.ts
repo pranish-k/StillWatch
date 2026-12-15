@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { GuardDecisionView, SessionGuard } from '@stillwatch/schema';
+import {
+  guardDecisionLine,
+  guardReasonText,
+  guardSummary,
+  guardToolLabel,
+  type GuardDecisionView,
+  type SessionGuard,
+} from '@stillwatch/schema';
 import { buildGuardSection } from '../src/guard';
 import { buildSessionReport, renderMarkdownReport } from '../src/index';
 import { HOME, SID, T0, detail } from './fixtures';
@@ -64,12 +71,12 @@ describe('buildGuardSection', () => {
       ],
     });
     expect(section?.summary).toBe(
-      'Stillwatch ran this session in guard mode and strict mode, and in watch mode for part of it. The guard asked before 2 calls and refused 1 call.',
+      'Stillwatch ran this session in watch mode, then guard mode, then strict mode. The guard asked before 2 calls and refused 1 call.',
     );
     expect(section?.decisions.map((d) => [d.label, d.outcomeLabel])).toEqual([
-      ['Stillwatch asked before this', 'you declined'],
-      ['Stillwatch asked before this', 'you approved'],
-      ['Stillwatch refused this', 'it did not run'],
+      ['Asked before a Bash call', 'you declined'],
+      ['Asked before a Bash call', 'you approved'],
+      ['Refused a Bash call', 'it did not run'],
     ]);
   });
 
@@ -112,10 +119,10 @@ describe('the Markdown guard section', () => {
         '',
         'Stillwatch ran this session in guard mode. The guard asked before 1 call and refused 1 call.',
         '',
-        '- Stillwatch asked before this (`Bash`): you declined.',
-        '  Stillwatch: this overwrites history on the remote (git push --force).',
-        '- Stillwatch refused this (`Bash`): it did not run.',
-        '  Stillwatch: this turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.',
+        '- Asked before a Bash call: you declined.',
+        '  This overwrites history on the remote (git push --force).',
+        '- Refused a Bash call: it did not run.',
+        '  This turns the Stillwatch guard off (stillwatch mode watch), so later calls would not be checked.',
       ].join('\n'),
     );
     expect(md.indexOf('## Guard')).toBeGreaterThan(0);
@@ -137,5 +144,51 @@ describe('the Markdown guard section', () => {
     const decisions = Array.from({ length: 150 }, (_, i) => decision({ id: `d${String(i)}` }));
     const md = markdown({ modes: ['guard'], decisions });
     expect(md).toMatch(/and 50 more/);
+  });
+});
+
+describe('guard text shared by the reports and the dashboard', () => {
+  it('drops the leading "Stillwatch: " of a stored reason and capitalizes the rest', () => {
+    expect(
+      guardReasonText('Stillwatch: this overwrites history on the remote (git push --force).'),
+    ).toBe('This overwrites history on the remote (git push --force).');
+    // Further reasons stay on their own lines, as the guard wrote them.
+    expect(guardReasonText('Stillwatch: this adds a line to ~/.zshrc.\nThe line downloads.')).toBe(
+      'This adds a line to ~/.zshrc.\nThe line downloads.',
+    );
+  });
+
+  it('leaves a reason without the prefix as it is', () => {
+    expect(guardReasonText('this mentions Stillwatch: later')).toBe(
+      'this mentions Stillwatch: later',
+    );
+    expect(guardReasonText('')).toBe('');
+    expect(guardReasonText('Stillwatch: ')).toBe('');
+  });
+
+  it('names the call with its tool, and an MCP tool by server and tool', () => {
+    expect(guardDecisionLine('ask', 'Bash')).toBe('Asked before a Bash call');
+    expect(guardDecisionLine('deny', 'Bash')).toBe('Refused a Bash call');
+    expect(guardDecisionLine('ask', 'Edit')).toBe('Asked before an Edit call');
+    expect(guardDecisionLine('ask', 'mcp__github__create_issue')).toBe(
+      'Asked before a github create_issue call',
+    );
+    expect(guardDecisionLine('deny', null)).toBe('Refused a call');
+    expect(guardDecisionLine('ask', ' ')).toBe('Asked before a call');
+    expect(guardToolLabel('mcp__docs')).toBe('docs');
+  });
+
+  it('lists the modes in the order first seen', () => {
+    expect(guardSummary({ modes: ['guard', 'strict'], decisions: [] })).toBe(
+      'Stillwatch ran this session in guard mode, then strict mode. The guard did not need to ask about any call.',
+    );
+    expect(guardSummary({ modes: ['strict', 'guard'], decisions: [] })).toMatch(
+      /in strict mode, then guard mode\./,
+    );
+    // A decision made before the session's mode was noted still names its mode.
+    expect(guardSummary({ modes: [], decisions: [decision({ mode: 'strict' })] })).toBe(
+      'Stillwatch ran this session in strict mode. The guard asked before 1 call.',
+    );
+    expect(guardSummary({ modes: [], decisions: [] })).toBeNull();
   });
 });

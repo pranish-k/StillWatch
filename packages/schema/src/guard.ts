@@ -9,6 +9,7 @@
  */
 import type { NormalizedEvent } from './events';
 import type { EventFacts } from './facts';
+import { parseMcpToolName } from './mcp';
 
 /**
  * `ask`: every guarded call asks the user, including the ones `strict` denies.
@@ -219,7 +220,7 @@ export function guardOutcome(
   return 'pending';
 }
 
-/** How the timeline and reports name a decision. */
+/** How the timeline names a decision, before the outcome: "Stillwatch asked before this: you declined." */
 export const GUARD_DECISION_LABEL: Readonly<Record<GuardDecision['decision'], string>> = {
   ask: 'Stillwatch asked before this',
   deny: 'Stillwatch refused this',
@@ -240,3 +241,63 @@ export const MODE_LABEL: Readonly<Record<StillwatchMode, string>> = {
   guard: 'guard (asks before risky calls)',
   strict: 'strict (refuses tampering and secrets sent, blocks when the guard is down)',
 };
+
+const REASON_PREFIX = /^Stillwatch:\s*/;
+
+/**
+ * A stored guard reason as Stillwatch shows it. The guard writes "Stillwatch: "
+ * first because Claude Code shows the reason on its own; next to Stillwatch's
+ * own label that would say "Stillwatch" twice, so it is dropped here and the
+ * rest starts with a capital. The stored reason never changes.
+ */
+export function guardReasonText(reason: string): string {
+  const rest = reason.replace(REASON_PREFIX, '');
+  if (rest === reason) return reason;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/** A tool's name for a sentence: an MCP tool as "<server> <tool>", others as they are. */
+export function guardToolLabel(toolName: string): string {
+  const mcp = parseMcpToolName(toolName);
+  if (mcp === null) return toolName;
+  return mcp.tool === '' ? mcp.server : `${mcp.server} ${mcp.tool}`;
+}
+
+/** How a report lists a decision: "Asked before a Bash call" or "Refused a Bash call". */
+export function guardDecisionLine(
+  decision: GuardDecision['decision'],
+  toolName: string | null,
+): string {
+  const tool = toolName === null || toolName.trim() === '' ? null : guardToolLabel(toolName);
+  const call = tool === null ? 'a call' : `${/^[aeiou]/i.test(tool) ? 'an' : 'a'} ${tool} call`;
+  return decision === 'ask' ? `Asked before ${call}` : `Refused ${call}`;
+}
+
+function calls(n: number): string {
+  return `${String(n)} ${n === 1 ? 'call' : 'calls'}`;
+}
+
+/**
+ * One plain sentence or two for a report: the modes a session ran in, in the
+ * order first seen, and what the guard did. `null` for a session recorded
+ * before modes existed.
+ */
+export function guardSummary(guard: SessionGuard): string | null {
+  const { decisions } = guard;
+  if (guard.modes.length === 0 && decisions.length === 0) return null;
+  const modes = [...guard.modes];
+  for (const d of decisions) if (!modes.includes(d.mode)) modes.push(d.mode);
+  if (modes.every((m) => m === 'watch')) {
+    return 'Stillwatch only watched this session: the guard was off.';
+  }
+  const ran = `Stillwatch ran this session in ${modes.map((m) => `${m} mode`).join(', then ')}.`;
+  const asked = decisions.filter((d) => d.decision === 'ask').length;
+  const refused = decisions.length - asked;
+  const did = [
+    ...(asked > 0 ? [`asked before ${calls(asked)}`] : []),
+    ...(refused > 0 ? [`refused ${calls(refused)}`] : []),
+  ];
+  return did.length > 0
+    ? `${ran} The guard ${did.join(' and ')}.`
+    : `${ran} The guard did not need to ask about any call.`;
+}

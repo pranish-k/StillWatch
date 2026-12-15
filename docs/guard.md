@@ -65,7 +65,7 @@ With `claude -p`, nobody is there to answer a prompt: in our tests with Claude C
 Each decision is kept with its session.
 
 - The **Timeline** marks the call with "Stillwatch asked before this" or "Stillwatch refused this", the reason, and what happened next.
-- The **report**, in the dashboard and in `stillwatch report`, has a Guard section with the modes the session ran in and every decision.
+- The **report**, in the dashboard and in `stillwatch report`, has a Guard section with the modes the session ran in, in the order first seen, and every decision, such as "Asked before a Bash call: you declined." with its reason.
 
 What happened next is read from the events that follow the call:
 

@@ -62,8 +62,9 @@ export type ReportGuardDecision = {
   toolName: string | null;
   rule: GuardRuleId;
   decision: GuardDecision['decision'];
-  /** "Stillwatch asked before this" or "Stillwatch refused this". */
+  /** "Asked before a Bash call" or "Refused a Bash call" (`guardDecisionLine`). */
   label: string;
+  /** The guard's reason as shown, without its leading "Stillwatch: " (`guardReasonText`). */
   reason: string;
   outcome: GuardOutcome;
   /** For example "you approved". */

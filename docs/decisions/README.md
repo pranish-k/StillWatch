@@ -37,7 +37,7 @@ ADR-016 onward record choices made while building.
 | ADR-028 | User-scope install by default | Accepted |
 | ADR-029 | pnpm workspace with internal TypeScript-source packages | Accepted |
 | ADR-030 | The hook runs from stable paths, copying the CLI out of temporary caches | Accepted |
-| ADR-031 | Publish one npm package, MIT licensed, with alpha versions on `latest` | Accepted |
+| ADR-031 | Publish one npm package, MIT licensed, with alpha versions on `latest` | Accepted, superseded in part by ADR-043 |
 | ADR-032 | A detection benchmark with a held-out set | Accepted |
 | ADR-033 | Severity follows evidence the user asked for it, and content | Accepted |
 | ADR-034 | Severity follows who could have made the change | Accepted |
@@ -49,6 +49,7 @@ ADR-016 onward record choices made while building.
 | ADR-040 | A sandbox in Docker for running what an agent left behind | Accepted |
 | ADR-041 | Running what a session left behind, and keeping the results | Accepted |
 | ADR-042 | A release starts only by hand | Accepted |
+| ADR-043 | 0.1.0 is the first full release | Accepted |
 
 To change a decision, add a new record that replaces the old one.
 Keep the original, so the reasoning stays visible.
@@ -472,6 +473,8 @@ An `alpha` tag would make every command need `stillwatch@alpha`.
 
 **Cost:** Once `0.1.0` ships, prereleases must move to their own tag.
 
+**Superseded in part by:** ADR-043, which releases `0.1.0` and gives prereleases the `next` tag.
+
 ### ADR-032: A detection benchmark with a held-out set
 
 **Decision:** The lab gains a second suite, `stillwatch lab --benchmark`, with attack scenarios adapted from MITRE ATT&CK techniques and published agent attack research, plus normal sessions.
@@ -760,6 +763,25 @@ Requiring an approval in the `npm` environment would add a second step, and is a
 
 **Cost:** A release takes one more step, and a merged version stays unpublished until someone starts the run.
 GitHub cannot tell a person from a program that uses that person's login, so whoever can start workflows on `main` can publish, and the GitHub account stays as sensitive as the npm one.
+
+### ADR-043: 0.1.0 is the first full release
+
+**Decision:** The version after the alphas is `0.1.0`, published to npm's `latest` tag and marked as a full release on GitHub.
+From now on a version with a suffix, such as `0.2.0-beta.1`, goes to the `next` tag, so a plain `npm install` never gives it.
+This replaces the part of ADR-031 that put alpha versions on `latest`.
+
+**Why:** Recording, findings, reports, the dashboard, MCP, the guard, and the sandbox all work end to end, and are tested on macOS and Linux.
+The guard and the sandbox stay off until the user turns them on or runs them, so a new user still gets an observer.
+
+**What it does not mean:** The version number does not claim more than the published results do.
+The guard has not yet had its two weeks of real use, and `strict` mode is not recommended before that.
+The round with outside testers that the [release levels](../development.md#release-levels) ask for before `0.1.0` was skipped, so the numbers come from the author's own sessions and from the benchmarks.
+Stillwatch supports Claude Code only, and before `1.0.0` a minor version may still change commands and stored data, with a migration for the data.
+
+**Alternatives:** `0.1.0-alpha.4` would keep calling it a test version, although nothing more is waiting to go in before `0.1.0`.
+`1.0.0` would promise stable commands and formats, while support for other agents may still change them.
+
+**Cost:** Testers of a prerelease must ask for it with `stillwatch@next`.
 
 ## Decisions to make later
 

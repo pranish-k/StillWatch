@@ -53,7 +53,6 @@ Recorded text can be hostile, so the server withholds anything that reads like o
 
 ## Status
 
-Alpha, and looking for early testers.
 It works with Claude Code only, on macOS and Linux.
 By default it only observes: it never blocks or changes what the agent does.
 Two optional features do more, and only when you ask for them:

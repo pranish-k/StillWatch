@@ -60,7 +60,7 @@ Without `--purge`, the hooks are removed and your recorded sessions are kept in 
 
 ## Status
 
-Alpha: it works with Claude Code only.
+It works with Claude Code only, on macOS and Linux.
 By default it only observes, and never blocks or changes what the agent does.
 The [guard](https://github.com/pranish-k/StillWatch/blob/main/docs/guard.md) and the [sandbox](https://github.com/pranish-k/StillWatch/blob/main/docs/setup.md#set-up-the-sandbox) do more, and only when you turn them on or run them.
 Feedback is welcome in [GitHub issues](https://github.com/pranish-k/StillWatch/issues).

@@ -1,6 +1,6 @@
 # Setting up Stillwatch
 
-Stillwatch is an alpha, published to npm as [`stillwatch`](https://www.npmjs.com/package/stillwatch).
+Stillwatch is published to npm as [`stillwatch`](https://www.npmjs.com/package/stillwatch).
 
 ## Requirements
 

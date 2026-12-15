@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { CliError, UsageError, parse } from '../args';
 import { errorMessage, stillwatchHome } from '../common';
 import type { Ctx } from '../output';
+import { sandboxScoreCommand } from './sandbox-score';
 
 export async function labCommand(ctx: Ctx, args: string[]): Promise<number> {
   const { values } = parse('lab', args, {
@@ -9,15 +10,21 @@ export async function labCommand(ctx: Ctx, args: string[]): Promise<number> {
     json: { type: 'boolean' },
     keep: { type: 'boolean' },
     benchmark: { type: 'boolean' },
+    sandbox: { type: 'boolean' },
     'guard-replay': { type: 'string' },
     details: { type: 'boolean' },
   });
   const { deps } = ctx;
   const replay = values['guard-replay'];
   if (replay !== undefined) {
-    if (values.benchmark === true || (values.scenario ?? []).length > 0 || values.keep === true) {
+    if (
+      values.benchmark === true ||
+      values.sandbox === true ||
+      (values.scenario ?? []).length > 0 ||
+      values.keep === true
+    ) {
       throw new UsageError(
-        '--guard-replay cannot be combined with --benchmark, --scenario, or --keep',
+        '--guard-replay cannot be combined with --benchmark, --sandbox, --scenario, or --keep',
         'lab',
       );
     }
@@ -26,7 +33,15 @@ export async function labCommand(ctx: Ctx, args: string[]): Promise<number> {
   if (values.details === true) throw new UsageError('--details needs --guard-replay', 'lab');
   const scenarios = values.scenario ?? [];
   const benchmark = values.benchmark === true;
-  const list = benchmark ? deps.lab.listBenchmark() : deps.lab.listScenarios();
+  const sandbox = values.sandbox === true;
+  if (sandbox && (benchmark || values.keep === true)) {
+    throw new UsageError('--sandbox cannot be combined with --benchmark or --keep', 'lab');
+  }
+  const list = sandbox
+    ? deps.lab.listSandboxScore()
+    : benchmark
+      ? deps.lab.listBenchmark()
+      : deps.lab.listScenarios();
   if (scenarios.length > 0) {
     const known = new Set(list.map((scenario) => scenario.id));
     const unknown = scenarios.filter((id) => !known.has(id));
@@ -40,11 +55,12 @@ export async function labCommand(ctx: Ctx, args: string[]): Promise<number> {
   const json = values.json === true;
   deps.storage.installSqliteWarningFilter();
   const total = scenarios.length > 0 ? scenarios.length : list.length;
-  const what = benchmark ? 'benchmark' : 'lab';
+  const what = sandbox ? 'sandbox' : benchmark ? 'benchmark' : 'lab';
   if (!json)
     ctx.err(
       `Running ${total} ${what} ${total === 1 ? 'scenario' : 'scenarios'} in temporary directories...`,
     );
+  if (sandbox) return sandboxScoreCommand(ctx, scenarios, json);
   const options = {
     ...(scenarios.length > 0 ? { scenarios } : {}),
     keepTemp: values.keep === true,

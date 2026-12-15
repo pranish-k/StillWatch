@@ -23,9 +23,9 @@ import type { FileEffect, World } from './types';
 
 const execFileAsync = promisify(execFile);
 
-export async function createWorld(label: string): Promise<World> {
+export async function createWorld(label: string, parent = tmpdir()): Promise<World> {
   const safe = label.replace(/[^a-z0-9-]/g, '-').slice(0, 40);
-  const root = await realpath(await mkdtemp(join(tmpdir(), `stillwatch-lab-${safe}-`)));
+  const root = await realpath(await mkdtemp(join(parent, `stillwatch-lab-${safe}-`)));
   const home = join(root, 'home');
   const world: World = {
     root,

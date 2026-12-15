@@ -138,6 +138,20 @@ export async function checkDocker(docker: Docker, signal?: AbortSignal): Promise
   return clean(stdout);
 }
 
+/** Where this Docker listens, for a run whose home directory has none of Docker's own settings. */
+export async function dockerAddress(
+  docker: Docker,
+  env: Record<string, string | undefined>,
+): Promise<string> {
+  if (env.DOCKER_HOST !== undefined && env.DOCKER_HOST !== '') return env.DOCKER_HOST;
+  const format = '{{.Endpoints.docker.Host}}';
+  const { code, stdout, stderr } = await docker.run(['context', 'inspect', '--format', format]);
+  if (code !== 0 || stdout === '') {
+    throw new CliError(`Docker does not say where it listens.\n${lastLines(stderr, 3)}`.trim());
+  }
+  return stdout;
+}
+
 export function lastLines(text: string, count: number): string {
   return text
     .split('\n')

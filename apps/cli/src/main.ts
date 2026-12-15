@@ -14,7 +14,9 @@
  *   verify [--session <id>]
  *   mcp [--project <dir> | --all-projects]
  *   sandbox setup
+ *   sandbox run <session-id|latest> [--item <n>]
  *   lab [--benchmark] [--scenario <id>...] [--json] [--keep]
+ *   lab --sandbox [--scenario <id>...] [--json]
  *   lab --guard-replay <db> [--details] [--json]
  *   help, --help, -h, --version, -v
  *

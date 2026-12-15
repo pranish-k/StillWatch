@@ -81,7 +81,7 @@ function callFacts(
     }
   }
   if (!isNetworkCapable(e)) return;
-  const hosts = callHosts(e);
+  const hosts = callHosts(e, ctx.home);
   if (view.secretRead !== null) for (const h of hosts) view.hostsAfterSecret.add(h);
   if (e.facts.commands.some((c) => c.pipedToShell)) for (const h of hosts) view.pipedHosts.add(h);
 }

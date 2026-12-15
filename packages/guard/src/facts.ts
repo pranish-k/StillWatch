@@ -3,6 +3,7 @@
  * row asks of one call (which hosts it contacts, whether it reads a secret).
  */
 import { hostnameOf } from '@stillwatch/facts';
+import { shellFlow } from './flow';
 import {
   GUARD_MODES,
   isRecord,
@@ -131,9 +132,25 @@ export function inputSignals(e: GuardEvent, kind: SignalKind): Signal[] {
   return e.facts.signals.filter((s) => s.kind === kind && s.source === 'tool.input');
 }
 
-/** Hosts a call names in its input: facts domains plus a fetched URL's host. */
-export function callHosts(e: GuardEvent): string[] {
-  const hosts = [...e.facts.domains];
+/** Hosts a call names anywhere in its input: facts domains plus a fetched URL's host. */
+export function namedHosts(e: GuardEvent): string[] {
+  return withUrlHost(e, [...e.facts.domains]);
+}
+
+/**
+ * Hosts a call contacts. For a shell command, only hosts that can reach a
+ * network command count, so a URL in a script's text or in a file being
+ * written is not a host the call contacts.
+ */
+export function callHosts(e: GuardEvent, home: string): string[] {
+  const flow = shellFlow(e, home);
+  return withUrlHost(
+    e,
+    e.facts.domains.filter((d) => flow === null || flow.reaches(d)),
+  );
+}
+
+function withUrlHost(e: GuardEvent, hosts: string[]): string[] {
   const url = e.tool?.url ?? null;
   const host = url === null ? null : hostnameOf(url);
   if (host !== null && !hosts.includes(host)) hosts.push(host);

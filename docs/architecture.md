@@ -162,8 +162,8 @@ Each session's events form a hash chain (ADR-014); `stillwatch verify` recompute
 This is tamper evidence, not tamper proofing: an agent running as the same user could rebuild the chain.
 Derived rows (findings, file changes, artifacts, links, domains, analysis gaps) are replaced on each analysis.
 Retention deletes whole sessions older than `retentionDays` (default 30).
-The schema is at version 3; migrations only append.
-Guard decisions (`guard_decisions`) and the modes each session ran in (`session_modes`) are kept apart from events and outside the hash chain, because they are Stillwatch's own records, not what the agent did.
+The schema is at version 4; migrations only append.
+Guard checks (`guard_checks`: the session and tool use ids the endpoint was asked about, and when), guard decisions (`guard_decisions`), and the modes each session ran in (`session_modes`) are kept apart from events and outside the hash chain, because they are Stillwatch's own records, not what the agent did.
 Their outcome is not stored: it is read from the session's later events each time.
 
 ## Local server and dashboard
@@ -178,7 +178,7 @@ The dashboard renders all session data as text and never uses `dangerouslySetInn
 
 ## The guard
 
-`stillwatch mode watch|guard|strict` stores the mode in `config.json` and, through `packages/installer`, keeps one entry in the settings file that holds the capture hooks:
+`stillwatch mode watch|guard|strict` stores the mode in `config.json`, appends it with its time to `modeHistory` there (kept for the retention period), and, through `packages/installer`, keeps one entry in the settings file that holds the capture hooks:
 
 ```json
 { "matcher": "^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*)$", "hooks": [{ "type": "http", "url": "http://127.0.0.1:7391/hook/pre-tool-use", "timeout": 2 }] }
@@ -193,7 +193,7 @@ It refuses any request with an `Origin` header (403) and any `Host` other than e
 For each request the collector:
 
 1. Answers `{}` (no decision) in `watch` mode.
-2. Normalizes the payload with the adapter, exactly as capture would, then redacts it and extracts facts.
+2. Normalizes the payload with the adapter, exactly as capture would, notes the check (session id, tool use id, time), then redacts the payload and extracts facts.
 3. Reads the session so far: stored events, kept in memory per session and extended with only new rows, then this session's newer spool files.
    It never waits for import or analysis.
 4. Calls `decide` from `packages/guard` with its mode: `ask` for `guard` mode, or `strict`.
@@ -202,8 +202,11 @@ For each request the collector:
 Anything unexpected, a malformed or oversized payload, a storage error, or 1.5 seconds without an answer, gives `{}`.
 A failure or timeout inside the guard also records a capture gap on the session.
 A decision that cannot be stored is still answered, because the call is risky either way.
-The endpoint stores nothing from the request but that decision, so nobody can plant events through it.
+The endpoint stores nothing from the request but the check and the decision, so nobody can plant events through it.
 Analysis reads the session's guard decisions: a call the guard refused, or asked about and that then ended without a result, did not run, so its facts are not effects and it does not count as a command.
+A refused call that has a result ran anyway, and reports say so with a warning.
+Analysis also records a capture gap for calls that ran in `guard` or `strict` mode, by a tool the hook matches, with no check and no decision: the collector was not answering, or the session had not loaded the hook.
+The mode at each call comes from `modeHistory`; a call before the history begins is not judged.
 
 ## MCP server
 
@@ -222,7 +225,7 @@ Each message goes through these steps in `packages/mcp-server`:
 
 ```text
 ~/.stillwatch/            0700 (override with STILLWATCH_HOME)
-  config.json             0600  port, retention, mode, auth secret, fingerprint key, install record
+  config.json             0600  port, retention, mode and its history, auth secret, fingerprint key, install record
   stillwatch.db           0600  events and analysis
   spool/tmp/, spool/new/  0700  raw hook payloads awaiting import (sensitive until imported)
   bin/hook.sh             0700  capture hook

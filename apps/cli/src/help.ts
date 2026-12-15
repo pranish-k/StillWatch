@@ -35,7 +35,8 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
   },
   status: {
     usage: 'stillwatch status [--json]',
-    summary: 'Check hooks, hook script, collector, spool, database, and Claude Code compatibility.',
+    summary:
+      'Check hooks, the mode and its guard hook, hook script, collector, spool, database, and Claude Code compatibility.',
     details: ['--json   Print machine-readable status'],
     examples: ['stillwatch status', 'stillwatch status --json'],
   },

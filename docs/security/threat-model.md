@@ -1,13 +1,15 @@
 # Stillwatch threat model
 
 This is the first threat model for Stillwatch (task S0-07).
-It covers Phase 1: one user, one computer running macOS or Linux, Claude Code only, observation only.
+It covers Phase 1: one user, one computer running macOS or Linux, Claude Code only.
+Stillwatch observes by default; the opt-in guard can ask or refuse before a tool call ([ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call)).
 Revisit it at every stage gate and whenever a decision record changes the design.
 
 ## Scope
 
 Stillwatch records agent activity, so it holds sensitive data and sits next to an agent that may be manipulated.
 This model asks two questions: how could Stillwatch leak or corrupt what it holds, and how could it be used against the user?
+The guard adds a third: how could its answers be planted, silenced, or turned against the user?
 It does not try to defend the computer against someone who already controls the user's account.
 
 ## Assets
@@ -21,6 +23,10 @@ It does not try to defend the computer against someone who already controls the 
 | Dashboard token | Browser `localStorage` for `http://127.0.0.1:<port>` | It grants read and delete access to the local API |
 | Settings backups | `~/.stillwatch/backups/` | Verbatim copies of settings files, which can hold environment values |
 | Integrity of evidence | The per-session event hash chain | Users rely on the record being what happened |
+| Guard endpoint | `POST /hook/pre-tool-use` on `127.0.0.1:<port>` | Its answers decide whether Claude Code asks first or refuses a call |
+| Mode setting | `mode` in `~/.stillwatch/config.json` | It decides whether the guard answers at all, and whether it refuses |
+| Guard hook entry | The `PreToolUse` `http` entry in the settings file that holds the capture hooks | Without it Claude Code never asks the guard; in `strict` mode it carries `onFailure: "block"` |
+| Guard decisions and session modes | The `guard_decisions` and `session_modes` tables | Reports rely on them to say what the guard did and in which mode a session ran |
 
 ## Actors
 
@@ -46,6 +52,10 @@ It does not try to defend the computer against someone who already controls the 
 
 6. **Database to MCP client.** `stillwatch mcp` hands recorded, untrusted text to a model the user chose ([ADR-036](../decisions/README.md#adr-036-an-opt-in-read-only-mcp-server-written-without-the-sdk)).
    The client's requests are untrusted too, because the model writing them may have been steered.
+7. **Claude Code to the guard endpoint.** Each request is untrusted, and may not come from Claude Code at all, because any local program can reach `127.0.0.1`.
+   The collector normalizes, redacts, and extracts facts from it exactly as at import, stores only its own decision, and answers no decision to anything unexpected ([ADR-039](../decisions/README.md#adr-039-an-opt-in-guard-that-can-ask-or-refuse-before-a-tool-call)).
+8. **Guard to the user and the agent.** A reason quotes paths, hosts, and commands from the session, which are untrusted.
+   The user reads it in an approval prompt, and the agent reads it when a call is refused.
 
 ## Threats and mitigations
 
@@ -71,6 +81,14 @@ It does not try to defend the computer against someone who already controls the 
 | T18 | A steered model uses the MCP server to collect private data from other projects | The server is opt-in and shows one project by default; an id outside it answers like one that does not exist; secrets were redacted before storage | ADR-036 |
 | T19 | A hostile or broken client exhausts the MCP server | 1 MiB message limit, schema checks with bounded lengths and counts, a rate limit, and answers in order with backpressure | ADR-036 |
 | T20 | An agent avoids the rules by working through an MCP server instead of built-in tools | MCP calls produce the same facts as built-in tools; new and newly registered servers are reported | ADR-035, residual risk R8 |
+| T21 | A local process plants guard decisions or probes the endpoint for what Stillwatch knows | The guard computes every decision and reason itself, so a caller cannot choose them; only that redacted decision is stored, apart from events and outside the hash chain; a session id the collector does not know gets an empty history, so a probe learns nothing it could not already read; a decision changes analysis only for a call with no result, so a call that ran keeps its effects; decisions for unknown sessions are deleted with retention | ADR-039, residual risk R10 |
+| T22 | A web page calls the guard endpoint, directly or through DNS rebinding | Listen on `127.0.0.1` only; refuse any request with an `Origin` header (403) and any `Host` other than exactly `127.0.0.1:<port>` (421); read at most 4 MiB | ADR-039 |
+| T23 | An agent lowers the mode or removes the guard's hook through a tool call | The `guard.monitor_tampering` row asks in `guard` mode and refuses in `strict` and `bypassPermissions` modes; it covers `stillwatch mode watch`, `stillwatch mode guard` from `strict`, `uninstall`, `stop`, and `delete-data` however Stillwatch is started, and edits to Stillwatch's files and the settings file that holds its hooks; `stillwatch status` and the dashboard warn when the hook entry does not match the mode | ADR-039 |
+| T24 | An agent lowers the guard from inside a script: stops the collector, edits `config.json` or the settings file, or sets `disableAllHooks` | Nothing before the fact; afterwards the snapshots, the `agent.config_changed` and `monitor.tampering` rules, and the status hook check; `strict` mode blocks calls while the collector is stopped | Residual risk R11 |
+| T25 | A stopped or stuck collector stops work, or lets calls through unseen | The collector answers within 1.5 seconds, inside the hook's 2 second timeout, with no decision when it runs out of time or fails, and records a capture gap; in `guard` mode a call goes ahead when nothing answers; in `strict` mode it is blocked, and `stillwatch mode watch` still works because it only edits the settings file and `config.json`; the capture hooks start the collector again | ADR-039, residual risk R12 |
+| T26 | A reason crafted from session data misleads the user in an approval prompt, or steers the agent that reads a refusal | Reasons are fixed sentences that always start with "Stillwatch: "; values come from redacted facts, each cut to one line of at most 80 characters with control, invisible, and direction-changing characters removed, and a reason is at most 600 characters; the guard never approves, so a misleading prompt cannot make Claude Code looser than without Stillwatch | ADR-039, residual risk R14 |
+| T27 | Claude Code ignores `ask` in `bypassPermissions` mode, so a risky call runs without a prompt | The two deny rows refuse in `bypassPermissions` mode in `guard` mode too; the other decisions are kept, and the report says the call ran without a prompt | ADR-039, residual risk R13 |
+| T28 | The guard slows or breaks the agent | A pure decision function that never throws, a 20 ms p95 budget checked by a performance test, and no decision on any error | ADR-039 |
 
 ## Residual risks
 
@@ -89,11 +107,21 @@ These risks are accepted for Phase 1 and must be stated to testers.
 - **R8: MCP tools with unusual names or arguments.** Stillwatch reads conventions, so a tool that hides its purpose, takes structured flags instead of a command line, or runs code in another language is recorded but not understood.
 - **R9: Missed injection in MCP results.** Withholding uses the same patterns as detection, so steering text in unusual wording can reach the reading model.
 
+- **R10: Planted guard decisions.** The endpoint takes no token, so any local program can send it a call and have a decision stored for the session id and tool use id it names.
+  A planted decision appears in that session's Guard section, and a planted refusal of a call that ran is shown as "it did not run", although the call's effects are still analyzed.
+- **R11: Lowering the guard from a script.** The guard reads command lines, so a script running as the user can stop the collector or change the settings unseen, after which `guard` mode lets calls through.
+  This is R1 and R2 again, with the guard as one more thing to switch off.
+- **R12: No record of unchecked calls while the collector is down.** In `guard` mode a call goes ahead when the collector is not running, and nothing records that its check was missed; the call itself is still captured and analyzed later.
+- **R13: No prompts in `bypassPermissions` mode.** Six of the guard's eight rows can only ask, which Claude Code ignores in that mode.
+- **R14: Session text in reasons.** Short values from the session, such as a file name, reach the user and, in a refusal, the agent.
+  They are cleaned and cut, but a few words chosen by an attacker can still be read as part of the reason.
+
 ## Revisit in Phase 2
 
 - Collect events as a separate system user or service, so the agent cannot change them.
 - Anchor the hash chain outside the computer.
 - Capture network activity through a proxy.
 - Defend AI summaries against prompt injection and keep cloud models opt-in.
-- Define a blocking policy before any action is blocked.
+- Recommend `strict` mode only after two weeks of real use in `guard` mode.
+- Let the guard endpoint tell Claude Code's requests from other local programs' requests.
 - Publish with two-factor authentication and package provenance.

@@ -59,6 +59,29 @@ This page lists its blind spots in Phase 1 and why each exists.
 - **Unusual secrets.**
   Redaction uses known patterns, assignments, and entropy checks, and can miss unusual secret formats.
 
+## What the guard cannot stop
+
+The [guard](../guard.md) checks a call before it runs, in `guard` and `strict` modes only.
+It sees less than the rules that run afterwards.
+
+- **What a script does after it starts.**
+  The guard reads the command line, not what the program does.
+  `npm test` that runs a hostile script passes, and the rules that run after the session remain the backstop.
+- **A script that lowers it.**
+  A script running as you can stop the collector, edit `config.json` or the settings file, or turn hooks off.
+  The guard refuses those as tool calls, but cannot read them inside a script, and `guard` mode then lets calls through.
+  Stillwatch flags such changes afterwards when it sees them.
+- **Calls while the collector is down.**
+  In `guard` mode a call goes ahead when the collector does not answer.
+  When the collector is slow or fails, the session gets a capture gap; when it is not running at all, nothing records the missed check.
+- **Prompts in `bypassPermissions` mode.**
+  Claude Code ignores `ask` in that mode, so six of the guard's eight rows let the call run without a prompt.
+  Only the two rows that refuse, tampering with Stillwatch and sending a secret, stop a call there.
+- **Other agents.**
+  The guard works through a Claude Code hook, so it covers Claude Code only.
+- **Requests from other programs.**
+  The endpoint takes no token, so any local program can send it a call, and the guard keeps its decision about that call with the session the request names.
+
 ## What an agent can do to Stillwatch
 
 An agent runs with your user permissions, so it can edit or delete Stillwatch's data, its hook script, and your hook settings.

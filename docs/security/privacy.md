@@ -3,6 +3,7 @@
 Stillwatch keeps everything on your computer.
 It makes no network requests, sends no telemetry, and uses no cloud model in Phase 1.
 Its local server listens on `127.0.0.1` only.
+The [guard](../guard.md), when you turn it on, receives each pending tool call from Claude Code on that same server, and nothing leaves the computer.
 
 The optional [MCP server](../mcp.md) is the one way recorded data reaches a model.
 It is off until you add it to a client, it shows one project unless you ask for all, and what it returns goes wherever that client's model runs, which may be the cloud.
@@ -14,11 +15,11 @@ Directories are mode 0700 and files are mode 0600, so other users on the compute
 
 | Path | What it holds |
 | --- | --- |
-| `config.json` | Port, retention period, the auth secret, the redaction fingerprint key, and a record of what install changed |
-| `stillwatch.db` | Redacted events, facts, findings, snapshots, and session reports |
+| `config.json` | Port, retention period, mode, the auth secret, the redaction fingerprint key, and a record of what install changed |
+| `stillwatch.db` | Redacted events, facts, findings, snapshots, session reports, guard decisions, and session modes |
 | `spool/tmp/`, `spool/new/` | Raw hook payloads waiting for import |
 | `bin/hook.sh` | The capture hook |
-| `backups/` | Copies of your Claude Code settings file taken before install |
+| `backups/` | Copies of your Claude Code settings file taken before install and before a mode change edits it |
 | `logs/collector.log` | Collector log lines with metadata only, never payload content |
 
 ## What is stored
@@ -27,6 +28,12 @@ Directories are mode 0700 and files are mode 0600, so other users on the compute
 - **Facts** about each event: files touched, commands, domains, packages, and suspicious signals.
 - **Snapshots** of repository state and persistent locations, as hashes only, never file contents.
 - **Findings and reports** derived from the above.
+- **Guard decisions**, one per call the guard asked about or refused: the session id, the tool use id and tool name, the rule, `ask` or `deny`, the redacted reason, the Stillwatch mode, Claude Code's permission mode, and the time.
+- **Session modes**: each Stillwatch mode a session ran in, and when it was first seen.
+
+The guard's endpoint stores nothing else.
+The pending call it receives is redacted and given facts in memory to reach a decision, then dropped; it is never written to the spool or the database.
+The call reaches the database only through the capture hooks, redacted like every other event.
 
 Raw spool payloads are not redacted, because the hook never parses them.
 The collector deletes each spool file as soon as its event is stored, and deletes corrupt records instead of keeping them.
@@ -47,10 +54,11 @@ Redaction can miss unusual secret formats; see [limits](limits.md).
 ## Retention and deletion
 
 Sessions are kept for 30 days by default, set by `retentionDays` in `config.json`.
+Guard decisions and session modes are deleted with their session, and those for a session whose events never arrived are deleted after the same period.
 
 | To delete | Run |
 | --- | --- |
-| One session | `stillwatch delete-data --session <id>`, or delete it from the dashboard |
+| One session, with its guard decisions | `stillwatch delete-data --session <id>`, or delete it from the dashboard |
 | Sessions older than a number of days | `stillwatch delete-data --older-than <days>` |
 | All recorded data | `stillwatch delete-data --all` |
 | Everything, including hooks | `stillwatch uninstall --purge` |

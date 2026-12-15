@@ -8,6 +8,7 @@ import {
   DEFAULT_PORT,
   isWithin,
   pathKey,
+  setConfigMode,
   stillwatchPaths,
   type HookScope,
 } from '@stillwatch/schema';
@@ -387,7 +388,10 @@ export async function uninstallCommand(ctx: Ctx, args: string[]): Promise<number
 
   if (matchesRecord && config !== null && !purge) {
     // Without hooks there is nothing to guard: a later install starts in watch mode.
-    await deps.collector.saveConfig(home, { ...config, install: null, mode: 'watch' });
+    await deps.collector.saveConfig(home, {
+      ...setConfigMode(config, 'watch', deps.now()),
+      install: null,
+    });
   }
 
   ctx.out(s.bold('Stillwatch hooks removed.'));

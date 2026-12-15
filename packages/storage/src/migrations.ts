@@ -227,9 +227,24 @@ CREATE TABLE session_modes (
 CREATE INDEX session_modes_first ON session_modes(first_at);
 `;
 
+/**
+ * The tool calls the guard's endpoint was asked about, ids and time only, so
+ * analysis can tell which calls in guard or strict mode went ahead unchecked.
+ */
+const V4 = `
+CREATE TABLE guard_checks (
+  session_id TEXT NOT NULL,
+  tool_use_id TEXT NOT NULL,
+  at REAL NOT NULL,
+  PRIMARY KEY (session_id, tool_use_id)
+) STRICT;
+CREATE INDEX guard_checks_at ON guard_checks(at);
+`;
+
 /** All migrations, in order. Append only. */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: V1 },
   { version: 2, sql: V2 },
   { version: 3, sql: V3 },
+  { version: 4, sql: V4 },
 ];

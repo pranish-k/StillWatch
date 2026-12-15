@@ -1,6 +1,6 @@
 /** Capture gaps found by analysis. They are shown in reports, never hidden. */
-import type { CaptureGap } from '@stillwatch/schema';
-import type { RuleContext } from './context';
+import { isGuardedTool, modeAt, type CaptureGap, type StillwatchMode } from '@stillwatch/schema';
+import type { RuleContext, ToolCallGroup } from './context';
 import { stableId } from './ids';
 
 const WRITE_OPS = new Set(['write', 'delete', 'chmod']);
@@ -62,6 +62,17 @@ export function buildGaps(ctx: RuleContext): CaptureGap[] {
       reason: `${orphans.length} tool result${orphans.length === 1 ? ' has' : 's have'} no recorded tool call, so some hook events were missed.`,
     });
   }
+  const unchecked = uncheckedGuardCalls(ctx);
+  if (unchecked.calls.length > 0) {
+    const n = unchecked.calls.length;
+    const modes = unchecked.modes.map((m) => `${m} mode`).join(' or ');
+    gap('unchecked_guard_calls', {
+      source: 'collector',
+      severity: 'warning',
+      startedAt: unchecked.calls[0]?.first.ts ?? null,
+      reason: `${String(n)} tool call${n === 1 ? '' : 's'} in ${modes} went ahead without the guard's check: the collector was not answering, or this session had not loaded the guard's hook.`,
+    });
+  }
   const errors = input.diff?.errors ?? [];
   if (errors.length > 0) {
     const listed = errors.slice(0, MAX_ERRORS_LISTED).join('; ');
@@ -72,4 +83,39 @@ export function buildGaps(ctx: RuleContext): CaptureGap[] {
     });
   }
   return out;
+}
+
+/**
+ * Calls that Claude Code should have sent to the guard and that ran, but that
+ * the guard's endpoint never saw: made in `guard` or `strict` mode, by a tool
+ * the guard's hook matches, with no check and no decision recorded. The mode
+ * is the one in force when the call was made, from the config's history; a
+ * call made before the history begins is not judged.
+ */
+function uncheckedGuardCalls(ctx: RuleContext): {
+  calls: ToolCallGroup[];
+  modes: StillwatchMode[];
+} {
+  const { input } = ctx;
+  if (!input.modeHistory.some((c) => c.mode !== 'watch')) return { calls: [], modes: [] };
+  const checked = new Set(input.guardChecks);
+  for (const d of input.guardDecisions) if (d.toolUseId !== null) checked.add(d.toolUseId);
+  const calls: ToolCallGroup[] = [];
+  const modes: StillwatchMode[] = [];
+  for (const call of ctx.calls) {
+    const useId = call.pre?.tool?.useId ?? null;
+    if (call.pre === null || useId === null || !ran(call)) continue;
+    if (!isGuardedTool(call.tool.name) || checked.has(useId)) continue;
+    const mode = modeAt(input.modeHistory, call.pre.ts);
+    if (mode === null || mode === 'watch') continue;
+    calls.push(call);
+    if (!modes.includes(mode)) modes.push(mode);
+  }
+  return { calls, modes };
+}
+
+/** The call ran: it has a result, or a failure that was not the user stopping it. */
+function ran(call: ToolCallGroup): boolean {
+  if (call.post !== null) return true;
+  return call.failure !== null && call.failure.tool?.isInterrupt !== true;
 }

@@ -6,7 +6,7 @@
 import type { NormalizedEvent } from './events';
 import type { EventFacts } from './facts';
 import type { Finding, RiskLevel } from './findings';
-import type { GuardDecisionRecord } from './guard';
+import type { GuardDecisionRecord, ModeChange } from './guard';
 import type { Redaction } from './redaction';
 import type {
   Artifact,
@@ -69,6 +69,10 @@ export type AnalysisInput = {
    * did not run, so its facts do not count as effects.
    */
   guardDecisions: GuardDecisionRecord[];
+  /** Tool use ids the guard's endpoint was asked about in this session. */
+  guardChecks: string[];
+  /** When each Stillwatch mode was set, oldest first, from `config.json`. */
+  modeHistory: ModeChange[];
   /** The user's home directory, for path classification. */
   home: string;
   /** Status as determined by the collector for this run. */

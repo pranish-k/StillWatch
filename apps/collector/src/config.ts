@@ -18,11 +18,14 @@ import {
   getStringArray,
   isRecord,
   isStillwatchMode,
+  MODE_HISTORY_MAX,
   stillwatchPaths,
   STILLWATCH_HOME_ENV,
   type HookScope,
   type InstallRecord,
+  type ModeChange,
   type StillwatchConfig,
+  type StillwatchMode,
 } from '@stillwatch/schema';
 import { ensurePrivateDir, hasErrorCode, writeFileAtomic, writeFileExclusive } from './fs-safe';
 
@@ -163,10 +166,51 @@ function normalizeConfig(raw: Record<string, unknown>, now: number): ParsedConfi
   if (isStillwatchMode(raw.mode)) mode = raw.mode;
   else repaired = true;
 
+  const history = normalizeModeHistory(raw.modeHistory, mode, now);
+  if (history.repaired) repaired = true;
+
   return {
-    config: { v: 1, port, retentionDays, authSecret, fingerprintKey, createdAt, install, mode },
+    config: {
+      v: 1,
+      port,
+      retentionDays,
+      authSecret,
+      fingerprintKey,
+      createdAt,
+      install,
+      mode,
+      modeHistory: history.value,
+    },
     repaired,
   };
+}
+
+/**
+ * The valid changes of a stored mode history, oldest first, ending in `mode`.
+ * A history that is missing (a config written before it existed) or that does
+ * not end in `mode` (an edited file) gets `mode` from `now`, so no earlier
+ * call is judged by a mode nobody recorded.
+ */
+function normalizeModeHistory(
+  raw: unknown,
+  mode: StillwatchMode,
+  now: number,
+): { value: ModeChange[]; repaired: boolean } {
+  const items = Array.isArray(raw) ? (raw as unknown[]) : [];
+  const valid: ModeChange[] = [];
+  for (const item of items.slice(-MODE_HISTORY_MAX)) {
+    if (!isRecord(item) || !isStillwatchMode(item.mode)) continue;
+    const at = getNumber(item, 'at');
+    if (at === null || !Number.isFinite(at) || at < 0) continue;
+    valid.push({ mode: item.mode, at });
+  }
+  valid.sort((a, b) => a.at - b.at);
+  let repaired = !Array.isArray(raw) || valid.length !== items.length;
+  if (valid.at(-1)?.mode !== mode) {
+    valid.push({ mode, at: Math.max(now, valid.at(-1)?.at ?? 0) });
+    repaired = true;
+  }
+  return { value: valid, repaired };
 }
 
 const SCOPES: readonly HookScope[] = ['user', 'project', 'local'];

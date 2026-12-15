@@ -6,6 +6,7 @@
  */
 import {
   GUARD_HOOK_PATH,
+  GUARD_TOOL_MATCHER,
   GUARD_HOOK_TIMEOUT_SEC,
   isRecord,
   type GuardHookState,
@@ -15,12 +16,8 @@ import { SettingsParseError } from './errors';
 /** The hook event the guard entry belongs to. */
 export const GUARD_HOOK_EVENT = 'PreToolUse';
 
-/**
- * Tools the guard is asked about: shell, file writes and edits, web fetches,
- * and every MCP tool. Read-only tools never reach the collector.
- */
-export const GUARD_TOOL_MATCHER =
-  '^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*)$';
+/** Tools the guard is asked about (`GUARD_TOOL_MATCHER` in the schema). */
+export { GUARD_TOOL_MATCHER };
 
 const GUARD_URL = /^http:\/\/127\.0\.0\.1:\d{1,5}\/hook\/pre-tool-use$/;
 

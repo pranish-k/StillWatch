@@ -58,6 +58,7 @@ export function deleteSession(conn: Connection, id: string): boolean {
   return conn.tx(() => {
     conn.run('DELETE FROM gaps WHERE session_id = ?', id);
     conn.run('DELETE FROM guard_decisions WHERE session_id = ?', id);
+    conn.run('DELETE FROM guard_checks WHERE session_id = ?', id);
     conn.run('DELETE FROM session_modes WHERE session_id = ?', id);
     const deleted = conn.run('DELETE FROM sessions WHERE id = ?', id).changes > 0;
     deleteOrphanProjects(conn);
@@ -72,7 +73,7 @@ export function deleteSession(conn: Connection, id: string): boolean {
  */
 export function deleteSessionsBefore(conn: Connection, cutoff: number): number {
   const count = conn.tx(() => {
-    for (const table of ['gaps', 'guard_decisions', 'session_modes']) {
+    for (const table of ['gaps', 'guard_decisions', 'guard_checks', 'session_modes']) {
       conn.run(
         `DELETE FROM ${table} WHERE session_id IN (SELECT id FROM sessions WHERE last_event_at < ?)`,
         cutoff,
@@ -90,6 +91,10 @@ export function deleteSessionsBefore(conn: Connection, cutoff: number): number {
       cutoff,
     );
     conn.run(
+      'DELETE FROM guard_checks WHERE at < ? AND session_id NOT IN (SELECT id FROM sessions)',
+      cutoff,
+    );
+    conn.run(
       'DELETE FROM session_modes WHERE first_at < ? AND session_id NOT IN (SELECT id FROM sessions)',
       cutoff,
     );
@@ -100,11 +105,12 @@ export function deleteSessionsBefore(conn: Connection, cutoff: number): number {
   return count;
 }
 
-/** Deletes all sessions, events, gaps, guard decisions, session modes, and projects. Keeps the schema and meta rows. */
+/** Deletes all sessions, events, gaps, guard decisions and checks, session modes, and projects. Keeps the schema and meta rows. */
 export function deleteAll(conn: Connection): void {
   conn.tx(() => {
     conn.run('DELETE FROM gaps');
     conn.run('DELETE FROM guard_decisions');
+    conn.run('DELETE FROM guard_checks');
     conn.run('DELETE FROM session_modes');
     conn.run('DELETE FROM sessions');
     conn.run('DELETE FROM projects');

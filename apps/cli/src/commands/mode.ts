@@ -8,6 +8,7 @@ import {
   isStillwatchMode,
   MIN_CLAUDE_CODE_STRICT,
   MODE_LABEL,
+  setConfigMode,
   stillwatchPaths,
   type StillwatchConfig,
   type StillwatchMode,
@@ -79,7 +80,7 @@ async function setMode(
   if (config === null || record === null) {
     if (mode === 'watch') {
       if (config !== null && config.mode !== 'watch') {
-        await deps.collector.saveConfig(home, { ...config, mode });
+        await deps.collector.saveConfig(home, setConfigMode(config, mode, deps.now()));
       }
       ctx.out('Stillwatch is in watch mode. It is not installed, so no hooks were changed.');
       return 0;
@@ -120,7 +121,9 @@ async function setMode(
     );
     await deps.installer.writeSettingsFile(record.settingsPath, result.text);
   }
-  if (config.mode !== mode) await deps.collector.saveConfig(home, { ...config, mode });
+  if (config.mode !== mode) {
+    await deps.collector.saveConfig(home, setConfigMode(config, mode, deps.now()));
+  }
 
   const unchanged = config.mode === mode && !result.changed;
   ctx.out(

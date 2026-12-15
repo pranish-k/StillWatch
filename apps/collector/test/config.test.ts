@@ -78,6 +78,42 @@ describe('config', () => {
     expect((await loadOrCreateConfig(home)).mode).toBe('watch');
   });
 
+  it('keeps the mode history, and starts one from now when it is missing or does not end in the mode', async () => {
+    const created = await loadOrCreateConfig(home, 1_000);
+    expect(created.modeHistory).toEqual([{ mode: 'watch', at: 1_000 }]);
+    const history = [
+      { mode: 'watch', at: 1_000 },
+      { mode: 'guard', at: 2_000 },
+    ] as const;
+    await saveConfig(home, { ...created, mode: 'guard', modeHistory: [...history] });
+    expect((await loadOrCreateConfig(home, 9_000)).modeHistory).toEqual(history);
+
+    // Written before the history existed: earlier calls are not judged by a guessed mode.
+    const { modeHistory: _dropped, ...older } = { ...created, mode: 'guard' as const };
+    await writeFile(join(home, 'config.json'), JSON.stringify(older));
+    expect((await loadOrCreateConfig(home, 5_000)).modeHistory).toEqual([
+      { mode: 'guard', at: 5_000 },
+    ]);
+    // Repaired on disk, so the start of the history stays put.
+    expect((await loadOrCreateConfig(home, 7_000)).modeHistory).toEqual([
+      { mode: 'guard', at: 5_000 },
+    ]);
+
+    // Bad entries are dropped; a mode edited by hand starts from now.
+    await writeFile(
+      join(home, 'config.json'),
+      JSON.stringify({
+        ...created,
+        mode: 'strict',
+        modeHistory: [{ mode: 'guard', at: 2_000 }, { mode: 'off', at: 3_000 }, 'x', { at: -1 }],
+      }),
+    );
+    expect((await loadOrCreateConfig(home, 8_000)).modeHistory).toEqual([
+      { mode: 'guard', at: 2_000 },
+      { mode: 'strict', at: 8_000 },
+    ]);
+  });
+
   it('throws on a corrupt file and never overwrites it', async () => {
     await mkdir(home, { recursive: true });
     await writeFile(join(home, 'config.json'), '{not json');

@@ -122,6 +122,7 @@ export class Analyzer {
     }
     const diff = start && end ? await this.diff(start, end) : null;
 
+    const { modeHistory } = await this.ctx.liveConfig.current();
     const now = this.ctx.now();
     const result = deps.analyzeSession({
       session,
@@ -132,6 +133,8 @@ export class Analyzer {
       gaps: store.getGaps(sessionId, { excludeSource: 'analysis' }),
       prior: store.getPriorContext(sessionId),
       guardDecisions: store.getSessionGuard(sessionId).decisions,
+      guardChecks: store.getGuardChecks(sessionId),
+      modeHistory,
       home: this.ctx.userHome,
       status: status.status,
       now,
